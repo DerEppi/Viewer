@@ -20,16 +20,21 @@ GELÖSCHT — nur die gebackenen `vectorfield_viewer_data*.html` im Taurus-Repo 
   (`name`, `run` — `None` = nur Sterne —, optional `stars`, `masses`, `mask_level`); alle
   landen in EINER Datei (s. „Mehrere Datensätze"). `REPO = "taurus"|"claude"` oben; CLI
   `python export_vectorfield.py [taurus|claude] [run]` = genau dieser eine Run.
-  `python export_vectorfield.py batch` = Light-Versionen aller `BATCH_RUNS` nach `Viewer/Runs/`
-  (s. „Export-Pipeline").
+  `python export_vectorfield.py batch` = kompakte Versionen aller `BATCH_RUNS` nach
+  `Viewer/Runs/<run>.html` (s. „Export-Pipeline").
   - taurus: `Runs/<n>/results/last.pkl` + `Parameters/<n>.py`, repo-eigene simple_functions,
     eta-Rekonstruktion aus Posterior-Latents; gewichtete Residuen = Residuum/Katalogfehler
     (bewusst OHNE sigma_int). **Venv `TaurusVelocityField/.venv`.**
-  - claude: `Runs/<n>/last.pkl` + `parameters_used.txt`, `Visualisation/simple_functions`,
-    rv_used aus dem echten vfield-Datenlader; gewichtete Residuen mit
+  - claude: `Runs/<n>/last.pkl` + `parameters_used.txt`, Loader aus `vfield` (config/inference/field_model/coordinates),
+    `fit_used`/`rv_used` aus `_fit_star_sets()` = vfield-Datenlader + derselbe
+    `_prepare_sampled_population` wie `build_likelihood`, also NACH
+    `outside_sample_policy` (`sd.rv_valid` allein gilt davor); `fit_used` = Stern steckt in
+    irgendeinem Likelihood-Faktor. Gewichtete Residuen mit
     σ_eff = √(σ_gaia² + σ_int² [+ σ_rv_jitter² auf rv]) wie in der Likelihood
-    (inferierte Werte → Posterior-Mittel des jeweiligen Latents); eta (noch) nicht
-    rekonstruiert (andere Latent-Struktur) → Felder leer, Viewer blendet sie aus.
+    (inferierte Werte → Posterior-Mittel des jeweiligen Latents). eta aus
+    `noise_estimate_exact`/`_sampled` (`_eta_from_fit`, wie plot_data.py 3b, gegen die
+    Latent-Längen geprüft; Mismatch = Warnung + leere Felder, kein Abbruch). Runs ohne
+    `do_noise_estimation` (z. B. test_no_sigma) haben kein eta, Viewer blendet es aus.
     `mask_level` im DATASETS-Eintrag. **Venv `ClaudeVelocityField/.venv`.**
   - `mask_level`: DATASETS-Eintrag → `posterior_plotting.density_mask_level` → 0.001 (alte
     taurus-Parameterfiles haben die Sektion nicht immer).
@@ -56,24 +61,36 @@ GELÖSCHT — nur die gebackenen `vectorfield_viewer_data*.html` im Taurus-Repo 
     selbst nachrechnet (s. „Mask-Sektion").
   - `meta.repo` = "T"/"C" + result_name → Viewer zeigt **"[T] final_run"** (HUD,
     Info-Modal, Footer); alte Exporte ohne meta.repo zeigen den nackten Namen.
+- `Viewer/run_spread.py` — Inter-Run-Streuung (eigenes Skript, s. „Run spread"). Run-Listen
+  `CLAUDE_RUNS`/`TAURUS_RUNS` + `TARGET` oben von Hand.
 - `Viewer/tests/make_test.py` + `run_tests.sh` — feste Test-Infrastruktur (s. u.).
 - `Viewer/generate_local_bubble.py`, `sample_dustmap.py` (+ `L19_map_inner_final.fits`) —
   Asset-Generatoren (Pfade __file__-relativ, Output → `Viewer/saves/values/`).
 - `Viewer/vectorfield_data.json` — JSON-Export für den Drag&Drop-Schnelltest.
-- `Viewer/index.html` — Landing Page (GitHub Pages). Ganz oben „Current version" → die
-  Root-Datei `vectorfield_viewer_data.html` (fortlaufender Stand, Mehrregionen-Viewer, ALLE
-  Features inkl. Dustmap — User-Wunsch Okt 2026; jeder Export aktualisiert sie). Die
-  Root-`_light.html` entsteht weiter, ist aber nicht mehr verlinkt. Darunter zwei Karten auf die
-  EINGEFRORENE Thesis-Version `Runs/test_no_sigma_full.html` / `Runs/test_no_sigma_light.html`
-  ([C] test_no_sigma; Okt. 2026 aus den Root-Dateien umbenannt, damit Template-Umbauten
-  die Landing Page nicht verändern — NICHT überschreiben), unten „Other runs"
-  aus `Viewer/Runs/`. Namensschema: `<run>_light.html`; **verlinkt wird dort nur die
-  LIGHT-Version** (User-Entscheid) — die Wahl gibt es nur oben für den Hauptrun.
+- **Ausgabe-Layout (Dez. 2026):** Exporte mit eingebetteten Daten heißen nicht mehr
+  `vectorfield_viewer_*`, sondern tragen eigene Namen und liegen in `Viewer/Runs/`:
+  `Runs/<name>.html` = kompakt (ohne Dustmap, Local Bubble nur NSIDE 8/16; wird IMMER
+  geschrieben), `Runs/<name>_dust.html` = mit Dustmap + voller Local Bubble (nur mit
+  `--dust`). Namen: `continued_work` (Export der DATASETS-Einträge ohne `default=False`,
+  also Taurus + Perseus; Befehl `… export_vectorfield.py claude --dust`), `taurus_dr4`
+  (`--dataset="Taurus DR4"`), sonst der Run (`<repo> <run>`) oder `--name=…`. Die
+  eingefrorenen Thesis-Aufnahmen liegen unverändert (alte Dateinamen `_light`/`_full`) in
+  `Runs/thesis/`; `_guard_output()` verweigert jeden Schreibzugriff dorthin.
+  `vectorfield_viewer.html` ist nur noch das Template.
+- `Viewer/index.html` — Landing Page (GitHub Pages). Ganz oben „Current version" mit zwei
+  Karten (fortlaufender Stand, Mehrregionen-Viewer): „Compact" = `Runs/continued_work.html`
+  (empfohlen) und „Compact + dust map" = `Runs/continued_work_dust.html` (User-Wunsch Okt
+  2026: die Dustmap soll nicht jedes Mal Speicher kosten). Die Karte „Gaia DR4 preview" →
+  `Runs/taurus_dr4.html` ist vom User auskommentiert; `Runs/taurus_dr4.html` ist
+  gitignored (nicht veröffentlicht), nur lokal. Darunter zwei Karten auf die
+  EINGEFRORENE Thesis-Version `Runs/thesis/test_no_sigma_full.html` / `…_light.html`
+  ([C] test_no_sigma — NICHT überschreiben), unten „Other runs" aus `Runs/thesis/`
+  (`<run>_light.html`; **verlinkt wird dort nur die kompakte Version**, User-Entscheid).
   **Wording auf der Seite (User-Wunsch Okt 2026): NIE „Full/Light", sondern „Compact"
   (= _light, empfohlen) und „Compact + dust map"** (= _full) — die Dustmap ist fremde
-  Vergleichsdaten (Edenhofer 2024), nicht Teil der Arbeit. Dateinamen bleiben (eingefroren).
-  Neuer Run: exportieren, Light-Datei nach `Runs/`, Eintrag ergänzen (Name, Pipeline-Tag,
-  EIN beschreibender Satz, Link).
+  Vergleichsdaten (Edenhofer 2024), nicht Teil der Arbeit. Thesis-Dateinamen bleiben (eingefroren).
+  Neuer Run: `export_vectorfield.py claude <run>` → `Runs/<run>.html`, Eintrag ergänzen (Name,
+  Pipeline-Tag, EIN beschreibender Satz, Link).
 - `TaurusVelocityField/plot_data.py` ist Quelle für v_ref, sun_motion, pm/rv-Projektion
   (Details + Regeln in `../.claude/TaurusVelocityField.md`).
 
@@ -88,14 +105,14 @@ GELÖSCHT — nur die gebackenen `vectorfield_viewer_data*.html` im Taurus-Repo 
    Mathematik zusätzlich in Python nachrechnen.
 3. Export: `TaurusVelocityField/.venv/bin/python Viewer/export_vectorfield.py taurus` bzw.
    `ClaudeVelocityField/.venv/bin/python Viewer/export_vectorfield.py claude [result_name]`
-   → erzeugt `Viewer/vectorfield_viewer_data.html` (~12–24 MB; ersetzt `/* __EMBEDDED_DATA__ */`;
-   BEIDE Modi schreiben dieselbe Datei — das [T]/[C]-Tag im Viewer sagt, was drin ist).
+   → erzeugt `Viewer/Runs/<result_name>.html` (kompakt; mit `--dust` zusätzlich
+   `_dust.html`, ~12–24 MB; ersetzt `/* __EMBEDDED_DATA__ */`; das [T]/[C]-Tag im Viewer sagt,
+   was drin ist).
    Kurzer Smoke-Test der echten Datei (Harness-Snippet anhängen, headless).
-   Die Root-Dateien `vectorfield_viewer_data.html`/`_light.html` schreibt jeder Export neu;
-   `_data.html` ist die „Current version" der Landing Page. **`Viewer/Runs/` ist das Archiv der
-   BSc-Thesis-Aufnahmen** — alle dortigen Dateien bleiben eingefroren, `_guard_output()` im
-   Export bricht ab, bevor er eine bestehende Datei dort überschreibt (auch `batch`). Die
-   Thesis-Hauptversion liegt eingefroren unter `Runs/test_no_sigma_{full,light}.html`.
+   Der Export ohne Run-Argument schreibt `Runs/continued_work.html` (+ `_dust` mit `--dust`) =
+   „Current version" der Landing Page. **`Viewer/Runs/thesis/` ist das Archiv der
+   BSc-Thesis-Aufnahmen** — eingefroren, `_guard_output()` bricht ab, bevor der Export dort
+   schreibt (auch `batch`). Thesis-Hauptversion: `Runs/thesis/test_no_sigma_{full,light}.html`.
 4. Ohne Export ist der Viewer leer; zum Schnelltest JSON per Drag&Drop laden.
 
 ## Effizienz-Regeln
@@ -183,13 +200,62 @@ Heliozentrisch galaktisch-kartesisch (x,y,z in pc), Sonne bei (0,0,0), Taurus-Bo
 7. Opacity-only Updates in place (`applyStarAlpha()`, Dust-Uniforms uOpacity/uGamma,
    `applyStreamAlpha()`).
 8. Versteckte Partikel nicht ticken (`vis.streams`-Guard in `animate()`).
+9. **Rendern nur bei Bedarf:** `animate()` zeichnet nur, solange sich etwas bewegt (`moving`:
+   Auto-Rotation, Kameraflug, Slice-Sweep, Live-Aufnahme, animierte Streamlines) oder innerhalb
+   `RENDER_IDLE_MS` nach dem letzten `wakeRender()`. Geweckt wird von jedem Input-Event (Capture-
+   Listener auf window), `camUpdate()`, `buildAll()` und einem verspäteten Frame (> 200 ms =
+   Hauptthread war beschäftigt). **Neue Dauer-Animation = in `moving` aufnehmen**, sonst friert
+   sie nach 1,5 s ein. Eigene Render-Schleifen (Video, Screenshot) rufen `renderScene()` selbst.
+10. **Pro Stern kein Objekt:** Dots sind pro Look (voll / kein Wert / außerhalb des Bereichs) EINE
+   `InstancedMesh`, s. Sterne. Gemessen an Taurus+Perseus (3179 Sterne, identische Daten/Kamera,
+   Software-GL): 2634 → 15 Draw-Calls, 2,1 → 0,3 Mio. Dreiecke, 92 → 21 ms pro Frame. Objects
+   kosten ~1 ms, die Dustmap ~700 ms: sie ist die einzige wirklich teure Ebene.
+
+## Bedienelemente: drei Arten (UI-Durchgang Nov 2026)
+User-Wunsch: weniger verwirrende Toggles/Symbole. **Jede Art hat EIN Aussehen:**
+- `.tog` = An/Aus-Schalter (Outline, Accent-Outline = an) — Label bleibt konstant.
+- `.seg` = eins-aus-mehreren (verbundene Buttons, gewählter gefüllt): Container mit
+  `data-v`-Buttons, Sync generisch `_segSync(id, v)`. Ersetzt ALLE Zyklus-Buttons (deren Text
+  den Zustand zeigte): Ref-Frame, Stream-Modus, Render as, Mask-Weight `#mask-kind-seg`,
+  Feld-Shape, Stern-Show-as/Shape/No-value, Outside range, Dust-Slice `#dust-slice-seg`
+  [Off|X|Y|Z] (`setDustSliceMode`; Border-Schalter nur bei aktivem Slice), Text size.
+  **Keine neuen Zyklus-Buttons** — eine Wahl = Segment.
+- `.act` = Aktion ohne Zustand (flach grau): Fly to, Edit groups…, ⟲, Save view, Kamera-Presets,
+  ⋯, ✕ marks. Fenster-Buttons ◱ Plots als `.title-act` RECHTS in der Sektions-Überschrift
+  (`event.stopPropagation()` im onclick, sonst klappt die Sektion; `.ctrl-title` ist flex,
+  der Chevron `::after` hat `order:1`, der Button `order:2`).
+- Header: nur noch `⚙ View` (`#settings-btn` → `#settings-pop`: Text size, 3D style, Settings
+  Save/Load/Reset; Outside-Click-Ausnahmen `#vstyle-pop`/`#color-picker-pop`/`#sp-confirm-pop`,
+  ESC schließt). `_settingsFileNote` schreibt in Help UND Menü.
+- ⚙ Save/Reset fragen nach (Dez. 2026): `askSettingsAction('save'|'reset')` öffnet
+  `#sp-confirm-pop` mit Text aus `SETTINGS_CONFIRM`, erst OK (`confirmSettingsAction`) ruft
+  `saveSettingsFile`/`resetSettings`; Cancel, nochmal derselbe Button oder Outside-Click
+  schließen. Die Buttons im Help-Dialog handeln weiter direkt (der Help-Text ist die Warnung).
+- `#vstyle-pop` und `#sp-confirm-pop` sitzen per `_placeBelowSettingsPop` direkt UNTER dem
+  ⚙-Menü (z-index 86 > 85 des Menüs; vorher lag die Stil-Liste dahinter und klappte oben
+  aus dem Bild). Immer nur eins der beiden offen.
+- Kamera: ↻ ist jetzt der Schalter „Auto-rotate" (`#btn-autorot`) in der Zeile seines Sliders.
+- Namen: Display-Toggle „Reference objects" = Sektions-Titel; Gruppen-Buttons der Sidebar
+  heißen „Edit groups…" (`_syncGroupButtons`, Plot-Fenster behält „Groups").
+- Tests: Harness-Helfer `segOn(id)`/`segTxt(id)`; Sektion `sidebar controls: segments, editable
+  colorbar ends, menus`.
+
+## Menü = Overlay (Okt 2026)
+`#viewer` füllt immer das ganze Fenster, `#sidebar` liegt absolut darüber (z-index 40, unter
+`#sidebar-toggle` 50, den Plot-Fenstern 60 und den Popups 80+) und fährt per `left` raus, nicht per
+Breite und nicht per transform: ein transform würde `position:fixed`-Nachfahren einfangen.
+`--menu-w` (Root) = aktuelle Breite, gesetzt vom Resizer. Auf- und Zuklappen ändert also nie Canvas,
+`camera.aspect` oder den Bildmittelpunkt, und Screenshot/Video haben mit und ohne Menü dasselbe
+Format; sie lesen ohnehin nur das WebGL-Canvas, das Video klappt nichts mehr ein. Linksbündige
+HUD-Elemente rechnen `--menu-w` ein (`#hint-3d`), der ganze `#viewer-hud` bleibt bei inset:0, weil
+Tooltip und Info-Karte in Canvas-Koordinaten positioniert werden.
 
 ## Interface-Größe (`uiScale`, Okt 2026)
 Menü-Text ist 7–10 CSS-px → auf DPR-1-Bildschirmen (großer Monitor, 100 % Skalierung)
 pixelig. `applyUiScale()` setzt CSS `zoom` auf `<html>` (+ `--uiz`), State `uiScale`
 (null = auto `_autoUiScale()` ≈ 1.5/DPR in 0.25-Stufen, 1…1.5; sonst `UI_SCALES`),
-effektiv `UIZ`. Button `#uiscale-btn` („Aa …") im Header, `cycleUiScale` (Shift = zurück),
-persistiert global (`uiScale`). Renderer-Pixelratio und Plot-Canvas-DPR × UIZ.
+effektiv `UIZ`. Segment `#uiscale-seg` (Auto/100…200) im ⚙-Menü, `setUiScale(v)`
+(`cycleUiScale` bleibt für Code-Pfade), persistiert global (`uiScale`). Renderer-Pixelratio und Plot-Canvas-DPR × UIZ.
 **⚠️ Regel für JEDEN Positionierungs-Code:** unter Zoom liefern getBoundingClientRect/
 clientX/innerWidth VISUELLE px, `style.left`/offsetWidth sind LAYOUT-px → immer
 `_bcr(el)`, `_cx(e)/_cy(e)`, `_vw()/_vh()` (liefern Layout-px), nie die Rohwerte; CSS-vh/vw
@@ -244,6 +310,8 @@ ruft `initScene()` synchron, greift auf top-level `let`/`const` zu (gleicher glo
 
 ### Gruppen
 `G.arrows .streams .stars .cloud .objects .dust .lbubble`, `G.box` (renderOrder 100), `G.axes` (200).
+Achsen und Grid-Box hängen an EINEM Toggle `#tog-axes` („Axes & grid", `vis.axes`, pro Datensatz);
+ein `box`-Key in alten Settings wird beim Laden verworfen.
 `DATA.voxels` = Gitterdaten je Zelle (keine Voxel-Würfel-Visualisierung).
 
 ### Build-Funktionen
@@ -275,15 +343,43 @@ energy_density live), `buildArrows()`, `buildStreamlines()`, `buildStars()`.
 - Local-Bubble-Punktzahl je Stufe: `lbubblePointCount(nside)` (liest `levels_q16`, base64
   3×uint16/Punkt → /6 Bytes; Legacy-`levels`-Fallback).
 - Sonne: `coreDot`-Radius = `min(spacing)·0.18` (= Star-Dot-Radius), `glowSprite` dazu.
-- **Marker-Form (Button `#arrow-glyph-btn` neben „Show as"):** `fieldVectorGlyph`
+- **Marker-Form (Segment `#field-glyph-seg`, eigene Zeile „Shape" `#field-glyph-row`):** `fieldVectorGlyph`
   ('arrow'|'cone') / `fieldScalarGlyph` ('cross'|'diamond'), beide im STATE-Block, persistiert als
   EIN Blob `fieldGlyph`. `arrowIsCross()` entscheidet Vektor-vs-Skalar-MODUS, `fieldGlyph()`
-  liefert die Form des aktiven Modus; `toggleFieldGlyph()` schaltet um, `_syncGlyphButton()`
-  beschriftet den Button (Aufruf in `refreshComponentDropdown` UND `setArrowComponent`).
+  liefert die Form des aktiven Modus; `setFieldGlyph(0|1)` (bzw. `toggleFieldGlyph()`) setzt sie,
+  `_syncGlyphButton()` beschriftet die beiden Segment-Buttons je Modus (Arrows|Cones bzw.
+  Crosses|Diamonds; Aufruf in `refreshComponentDropdown` UND `setArrowComponent`).
   In `buildArrows`: cone = EINE volle ConeGeometry ohne Schaft (`arrowShaftMesh=null`),
   diamond = `OctahedronGeometry(0.5)`; Skalen `markScale` (cross 1.15 / diamond 0.8).
-  Die „Show as"-Zeile ist IMMER sichtbar; bei nur einer Option (divergence) wird nur das
-  `<select>` versteckt und das Label heißt „Marker".
+  Die „Show as"-Zeile verschwindet bei nur einer Option (divergence); „Shape" bleibt.
+
+### Feld-„Quantity" + Run spread (Nov 2026)
+**Die vier Feld-Toggles `tog-af-*` gibt es nicht mehr** (User-Wunsch: Menü entlasten):
+`#arrow-field-select` (Zeile „Quantity") mit Velocity oben, Gruppen „Derivatives" (Curl,
+Divergence), „Uncertainty" (Posterior std) und „Run spread" (all runs / new pipeline / old
+pipeline), einklappbar wie „Color by".
+`_syncArrowFieldSelect()` = Wert + versteckte Einträge + `cdrop-sync` (aus `setArrowField`
+und `_syncDsWidgets`); der Settings-Setter macht nur `_selSync` (Parse-Zeit).
+- **Run spread = drei generierte `FIELD_DEFS`** aus `SPREAD_VARIANTS` (direkt NACH dem
+  FIELD_DEFS-Literal): `spread` (alle Runs), `spread_new` (Claude), `spread_old` (Taurus) —
+  Spalten `spread{sfx}_x/y/z` + `n_runs{sfx}`, sfx = ''/'_new'/'_old'. Wie Std: componentKeys
+  + scalarOnly („Show as" Magnitude/X/Y/Z), |σ| = √Σσ_c² live. Def-Hooks: `available()`
+  (`meta.run_spread.groups[g]`) → `fieldAvailable(f)`; `voxelOk(v)` → **`fieldVoxelOk(v)`** =
+  Maske UND Feld-Regel; Builder (`buildArrows`), `_componentMinMax`, Colorbar-Streifen
+  (`fieldKdeValues`), `scanMax` und `_derivedRange(<variante>)` laufen darüber; `isSpread`/
+  `nKey` für Tooltip/Label. Regel `spreadVoxelOk(v, sfx)` = Wert da und
+  `n_runs{sfx} ≥ RUN_SPREAD_MIN_RUNS` (= 3, Konstante im Template) — je Variante eigene Zahl.
+  `_hydrateVoxels` kopiert jede Spalte `spread*`/`n_runs*` generisch (n gerundet).
+- Ungültiges gespeichertes Feld (Satz ohne Spread) fällt in `_initDatasetData` VOR jedem
+  Build auf velocity zurück; `setArrowField` lehnt nicht verfügbare Felder ab.
+- Hover-Tooltip „<Label> [comp]: x km/s · n runs", Voxel-Karte (eine Zeile je Variante:
+  |σ| (σx, σy, σz) · n runs), Field-Plot-Gruppen „Run spread · all/new/old" (σx/σy/σz/|σ| mit
+  derselben n-Regel + n runs; registriert NACH `FPLOT_GROUPS`, `avail` je Feld →
+  `_fplotAvail` filtert `fill()`/`fields()`), Screenshot-Colorbar mit Varianten-Label,
+  Info-Modal-Sektion `#info-spread-section` (Runs nach Pipeline + Zielgitter).
+- Tests: Sektion `field quantity dropdown + run spread` (Hauptdaten: all mit n_runs 2 bei
+  x < −2 IN der Maske, new nur x ≥ 0, old fehlt → Eintrag versteckt); `test_multi`: Alpha mit,
+  Beta ohne Spread, Roundtrip inkl. Fallback eines gespeicherten `spread` auf Beta.
 
 ### Dustmap = volumetrisches Raymarching (Aug 2026)
 `buildDustCloud()` baut EIN Box-Mesh (`dustVolume`) mit Raymarching-Shader über das
@@ -348,7 +444,9 @@ mit Bildschirmpixeln statt Punktzahl).
   Compile-Fehler NICHT.
 
 ### Reference Frame (Kernkonzept)
-Vier Modi: raw/taurus/lsr/custom (`refFrameMode`, `customRefVec`). Export liefert **nur rohe**
+Vier Modi: raw/internal/lsr/custom (`REF_FRAMES`, `refFrameMode`, `customRefVec`), pro Datensatz
+eigener Modus (DS_SET) und eigenes `meta.v_ref`. „Internal" hieß bis Okt 2026 `taurus`; gespeicherte
+Settings migriert der SETTINGS_TABLE-Setter. Export liefert **nur rohe**
 `vx/vy/vz`; jeder Frame = Subtraktion EINES festen 3-Vektors (`activeRefVec()`). Ein Codepfad
 für alle Frames (`vField()`/`effComponent()`). `projectToObsFrame()` → {pmra,pmdec,rv} (feste
 GAL2ICRS-Rotation + Tangentialprojektion, `PM_K=4.740470463533`; <1e-9 gg. astropy verifiziert).
@@ -397,7 +495,7 @@ Voxel**.
   (`v._mdBaked`/`v._dnBaked`) bitgleich wieder her.
 - `applyKdeChange(live)`: `live` (Bandbreiten-Slider) = rAF-koalesziert, sonst synchron;
   `_kdeApply()` = recompute + `_energyCache`/`_ekinCache` invalidieren + `_applyMaskChange()`.
-- **„Apply to mask"** (`maskUseGroups`) koppelt die KDE an den Gruppenfilter: `kdeStars()` =
+- **„Only shown groups"** (Schalter `#mask-usegroups-btn`, `maskUseGroups`; hieß „Apply to mask") koppelt die KDE an den Gruppenfilter: `kdeStars()` =
   `starGroupPred()`-gefilterte Sterne (bewusst NICHT die Display-Maske All/HasRV/Used).
   <4 Sterne → `recomputeMaskDensity()` gibt false, Dichte bleibt stehen, `_kdeFail` färbt
   die Statuszeile.
@@ -425,7 +523,7 @@ vorher werden alle `VIEWER_STYLE_VARS` entfernt. `isDark` bleibt als Flag (glowB
 Screenshot-Panel lesen es), `toggleDarkMode()` ist nur Legacy-Shim. State `viewerStyle`
 (STATE-Block, TDZ!) + Legacy-Key `isDark` — Tabellenreihenfolge: `isDark` zuerst, `viewerStyle`
 danach, damit der neue Key gewinnt.
-UI: Button `#vstyle-btn` im Sidebar-Header (nur Preset-Name), Liste `#vstyle-pop` (gleiches
+UI: Button `#vstyle-btn` im ⚙-Menü `#settings-pop` (nur Preset-Name), Liste `#vstyle-pop` (gleiches
 Widget/CSS wie `#style-pop` der Plots). Farbvorschau = `_styleSwatches(cols)` — nur in den
 LISTEN. **Preset `custom` = das EINZIGE veränderliche:** Editor in der Liste
 (`renderViewerStylePop` hängt `.vstyle-edit`-Block an: je eine Swatch-Zeile pro
@@ -440,17 +538,33 @@ nur ein Plot auf 'theme' folgt der Chrome-Tönung. Screenshot-/Video-Colorbar-St
 `activeViewerStyle().bg` + `--text`/`--border2`.
 
 ### Colorbar Min/Max-Overrides
-`colorMinOverride`/`colorMaxOverride = {field, cloud, star, stream}` (null = auto). Zwei
-Zahlenfelder + „Auto" + ⇄ (`switchColorRange()`, min>max invertiert sauber) + **⤓**
-(`adoptCbFilterRange(layer)`: übernimmt die Werte unter den Colorbar-Slider-Reglern als
-min/max und setzt die Regler auf voll). Setter: `setColorOverride()` → `applyColorOverride()`.
+`colorMinOverride`/`colorMaxOverride = {field, cloud, star, stream}` (null = auto). **UI (Nov
+2026): die Endzahlen unter dem Balken (`.cb-end[data-cbl][data-end]`) sind editierbar** —
+Klick → `_editCbEnd` (Box; Enter setzt, leer = auto, Esc behält, Blur = Enter), manuelles Ende
+= `.ov` (Accent, fett, unterstrichen) via `_syncCbEnds(layer)` (aus `applyColorOverride`,
+`_switchFieldOverride`, Restore-Settern, `_syncDsWidgets`). Seltenes im **⋯-Menü** neben der
+Colormap (`openCbMenu(layer,btn)` → geteiltes `#cbmenu-pop`, `_cbMenuDo`): „Both ends: auto"
+(`resetColorOverride`), „Reverse colours" (`switchColorRange()`, **seit Nov 2026 = Colormap umdrehen, NICHT min↔max
+tauschen**: matplotlib-Konvention `<name>_r` steckt IM Colormap-Namen (`activeColormap` etc. /
+`PLOT_STATE[w].cmap`); `sampleColormap` spiegelt t→1−t, Helfer `cmapIsRev/cmapBase/cmapValid/
+cmapToggleRev/cmapPick`. Selects listen nur Basisnamen → beim Sync IMMER `cmapBase()`; eine
+Auswahl im Select behält die Umkehrung (`setColormap`/`setPlotColormap` mit `keepRev`; der
+saveSettings-Wrapper von `setColormap` muss das 3. Argument durchreichen). Restore-Setter
+validieren mit `cmapValid`. Alte Saves mit min>max funktionieren weiter),
+„Use the handles' range" (`adoptCbFilterRange`, nur sichtbar solange die Regler eingeengt
+sind). Die alten min/max-Zeilen (`.cb-minmax`, `buildOverrideRows`, `*-cmin/cmax-input`) gibt es
+in der Sidebar NICHT mehr (die 2D-Plots behalten ihre `#{p}-cminmax-row`). Setter:
+`setColorOverride()` → `applyColorOverride()`.
 Signed-Felder: nur-Max hält 0 zentriert `[-m,m]`. `setStarColorField()` setzt den
-star-Override auf Auto zurück. Markup generiert: `buildOverrideRows` (Template
-`.cb-minmax[data-cbl]`), Colormap-Selects aus `populateColormapSelects()`/`COLORMAPS` —
-beide IIFEs laufen beim Parse VOR `loadSettings()`.
+star-Override auf Auto zurück. **Der field-Override gehört zu Quantity + Ansicht**
+(`fieldOverrideMem`, Key `arrowField|arrowComponent`, STATE-Block, DS_INPLACE, persistiert):
+`_switchFieldOverride(change)` in `setArrowField`/`setArrowComponent` parkt die aktuellen Werte
+unter dem alten Key und lädt die des neuen (keine = auto). Vorher galt EIN Override für alle
+Quantities — ein Max für den Run spread klemmte z. B. die Velocity-Colorbar (Bug Nov 2026).
+Colormap-Selects aus `populateColormapSelects()`/`COLORMAPS` (IIFE beim Parse VOR `loadSettings()`).
 **2D-Plots haben dasselbe:** `PLOT_STATE[w].cMin/cMax` (null = auto), Zeile `#{p}-cminmax-row`
 (in der `#{p}-crange`-Colorbar-Spalte), Fns `setPlotColorOverride/resetPlotColorOverride/
-switchPlotColorRange/adoptPlotColorRange/effectivePlotColorRange/_syncPlotOverrideInputs`;
+switchPlotColorRange (⇄ = `_r` umschalten, Button `#{p}-crev-btn` .on)/adoptPlotColorRange/effectivePlotColorRange/_syncPlotOverrideInputs`;
 greift in `drawDataPlot` auf `cmn/cmx`, NICHT auf die Punktauswahl. Persistiert in
 `plot2d`/`fieldPlot`.
 **Scatter-Achsen-Ranges:** `PLOT_STATE[w].axOv = {xmn,xmx,ymn,ymx}` (null = auto). UI =
@@ -464,7 +578,10 @@ exakt; min>max wird normalisiert; Zoom/Pan (`view`) liegt obendrauf, ⟲/Doppelk
 den Overrides zurück (nicht zu auto). Persistiert (`axOv`).
 
 ### Interaktive Colorbar-Filter (Field/Stream/Cloud-Sidebar, Stern-3D, 2D-Plots)
-Zwei ziehbare Regler (Fraktionen t0/t1) filtern angezeigte Objekte; **hidden|greyed**-Toggle.
+Zwei ziehbare Regler (Fraktionen t0/t1) filtern angezeigte Objekte. Sidebar: Zeile
+`#<layer>-cb-filter-row` („Outside range: Hide | Grey" + ⟲ full) erscheint NUR, solange die
+Regler eingeengt sind (`drawCbFilterHandles`/`drawStarCbHandles`); Segment-IDs = `CB_FILTERS[l].clip`
+bzw. `#star-cb-clip-seg`, Setter `setCbFilterGray(l,on)`/`setStarClipGray(on)`.
 Farbskala immer LINEAR (Log lebt nur auf 2D-Plot-ACHSEN). Sub-Ranges Session-only, gray-Flags
 persistiert (`cbFilterGray`, `starColorClipGray`, `plotColorGray`, `fieldPlot.cGray`).
 - **Generisch (Sidebar):** `CB_FILTERS`+`cbFilter` (STATE-Block, TDZ!), Fns `cbFilterActive/
@@ -480,7 +597,8 @@ persistiert (`cbFilterGray`, `starColorClipGray`, `plotColorGray`, `fieldPlot.cG
   `buildStarVectorArrows()`. **2D-Plots:** `PLOT_STATE[w].cSel/cGray/cAx`, Block `#{p}-crange`,
   Drag-Wiring `_wirePlotCbar(w)`.
 - **⚠️ Objekte OHNE Wert (null) fasst der Range-Filter NIE an** — sie haben keine Fraktion
-  auf der Skala. Ihre Sichtbarkeit steuert allein der **∅-Toggle** neben „Color by"
+  auf der Skala. Ihre Sichtbarkeit steuert allein die Zeile **„No value: Grey | Hide"** unter
+  „Color by" (3D, `#star-nodata-row`) bzw. der ∅-Button der Plot-Fenster
   (`starShowNoData` 3D / `PLOT_STATE[w].cNoData` 2D, beide persistiert, Default = anzeigen).
 
 ### Sterne
@@ -488,27 +606,36 @@ persistiert (`cbFilterGray`, `starColorClipGray`, `plotColorGray`, `fieldPlot.cG
   `starDisplayMask` (All/HasRV/Used) via `starMaskPred(which)` — gilt für Dots UND Pfeile.
   `effectiveColorRange('star')` und `getAvailableColorbars()` müssen dieselbe Maske anwenden
   wie die Builder, sonst weicht die gebackene Range ab.
-- **Stern-Display-Modus (EIN Zyklus-Button `#star-vec-mode-btn`, `cycleStarVectorMode`):** State
+- **Stern-Display-Modus (Segment „Show as" `#star-mode-seg` Dots|UVW|PM; `cycleStarVectorMode` bleibt):** State
   `starVectorMode` = 'dots'|'uvw'|'pm' (STATE-Block, TDZ!, persistiert). `starVectorsOn()` =
   `!== 'dots'`; `setStarVectorMode(m)` (baut+synct), `_applyStarVectorModeUI()` (Button/Zeilen,
   KEIN Picker-Zugriff → restore-safe). Legacy-Saves migriert `loadSettings`
   (`showStarVectors`+`starVectorSource` → `starVectorMode`). **uvw** = volle U/V/W (braucht rv),
   **pm** = reine PM-Tangential-Geschwindigkeit (Export-Felder `U_pm/V_pm/W_pm`, rv=0 im
   ICRS→Gal-Transform; `_starVecFields()` liefert Feldnamen + Label je Modus). Marker-Form =
-  eigener Toggle `starVectorGlyph`/`#star-vec-glyph-btn` in eigener Zeile `#star-vec-shape-row`
-  — dieselbe Cone-Logik wie die Feld-Pfeile.
-- Rand um Dots: Inverted-Hull-InstancedMesh (BackSide, ×1.22, `raycast=noop`); nur bei voller
-  Opacity (`applyStarAlpha()` versteckt ihn beim Faden).
-- Verblasste Dots tragen `userData.alphaCap` (0.14 = out-of-range grau, 0.35 = kein Wert grau);
-  `applyStarAlpha()` respektiert den Cap. Rand nur für voll gefärbte Dots.
+  `starVectorGlyph`, Segment `#star-glyph-seg` (`setStarVectorGlyph`) in eigener Zeile
+  `#star-vec-shape-row` — dieselbe Cone-Logik wie die Feld-Pfeile.
+- **Dots = instanzierte Scheiben (Okt 2026):** `buildStars()` baut pro `alphaCap` (null = voll,
+  0.35 = kein Wert grau, 0.14 = out-of-range grau) EINE `InstancedMesh`; `userData.isStarDots`,
+  `userData.stars` (Instanz i ↔ Stern), `userData.alphaCap`. Kein Mesh pro Stern mehr, also auch
+  kein `userData.star`: **Stern zu einem Treffer immer über `_starOfHit(hit)`**, Dot-Zahl = Summe
+  `count`. Die Dots sind unbeleuchtet, deshalb ersetzt eine zur Kamera gedrehte Scheibe die Kugel
+  ohne sichtbaren Unterschied: `_starDotGeometry()` = 24-Eck + Rand-Ring (×1.22) in EINER Geometrie,
+  72 Dreiecke statt 704, echte Kanten (Canvas-MSAA greift, kein discard). Rand nur bei voller
+  Opacity (`uRim` 0 kollabiert seine Vertices). `frustumCulled=false` ist Pflicht, die Bounds wären
+  die Einheitsscheibe am Ursprung. Picking: `_starDotRaycast` (Strahl-Kugel-Test gegen die Sterne).
+  Material pro Satz in `_starDotMats` (DS_RUNTIME, `userData.keep`: übersteht `disposeGroup`, weil
+  ein neues ShaderMaterial pro Rebuild neu kompilieren würde); Geometrie global (`_starDotGeo`).
+  `applyStarAlpha()` setzt nur noch Uniforms via `_applyStarDotAlpha`.
 - „Color by": `starColorField`, Gruppen `STAR_FIELD_GROUPS`, Labels `STAR_FIELD_LABELS`.
   Sichtbarkeit über `STAR_3D_COLOR_EXCLUDE` (UVW/Photometrie/mass_err und x/y/z nur 2D) und
-  `STAR_AXIS_EXCLUDE` (`{rv_used}`); `starNumericFields(axisOnly,for3d,cat)` filtert.
+  `STAR_AXIS_EXCLUDE` (`{rv_used, fit_used}`); `starNumericFields(axisOnly,for3d,cat)` filtert.
   Restore-Validierung fällt bei unbekanntem Feld auf 'none'; `_legacyStarFields` migriert
   alte Namen. Sternpositionen x/y/z [pc] = Gruppe „Position" — 2D-Achsen + 2D-Farbe,
   NICHT 3D-Farbe.
-  - **Kategorische Farbfelder (`STAR_CAT_FIELDS` = `name_luhman`, `name_sigma`; Gruppe
-    „Membership"):** Wert ist ein Gruppen-NAME. Farben aus `STAR_CAT_PALETTE` (24 Einträge;
+  - **Kategorische Farbfelder (`STAR_CAT_FIELDS` = `name_luhman`, `name_sigma`,
+    `name_cluster`, `name_custom` — der bleibt letzter, Reihenfolge = Tabs des Group-Fensters;
+    Gruppe „Membership"):** Wert ist ein Gruppen-NAME. Farben aus `STAR_CAT_PALETTE` (24 Einträge;
     Reihenfolge = Gruppengröße absteigend über ALLE Sterne, damit Maske/Filter die Farben nie
     umwerfen). Statt Colorbar eine reine Legende `#star-cat-row`/`#star-cat-chips`
     (`renderStarCatChips`, `starCatInfo/starCatColor/starCatCounts`); Ein-/Ausblenden macht
@@ -516,7 +643,8 @@ persistiert (`cbFilterGray`, `starColorClipGray`, `plotColorGray`, `fieldPlot.cG
     **`STAR_CAT_FIELDS`, `isStarCatField`, `_starCatCache` stehen im STATE-Block** (TDZ-Falle,
     war real: `_applyStarVectorModeUI()` läuft aus `loadSettings()`). Überall sonst
     ausgeschlossen (Plot-Achsen, 2D-Farbe, Ranges): nur `populateStarDropdown` übergibt
-    `cat=true`. Export: `_cat()` mappt '-' → None.
+    `cat=true`. Export: Tabelle `STAR_CAT_COLUMNS` (Viewer-Feld → CSV-Spalte, fehlende Spalte
+    = kein Tab), `_cat()` mappt '-' → None; Werte sind immer Strings.
   - **Gruppenfilter „Star groups" (`#group-pop`):** EIN floatendes Fenster, geöffnet von
     `#star-groups-btn` (Stars-Sektion), `#plot-groups-btn` (Star-Plot-Fenster) UND
     `#mask-groups-btn` (`.grp-list` scrollt). State `starGroupField` + `starGroupHidden{field→Set}`
@@ -558,11 +686,15 @@ persistiert (`cbFilterGray`, `starColorClipGray`, `plotColorGray`, `fieldPlot.cG
     bleibt |v|. Die „Color by"-Zeile ist in ALLEN Modi sichtbar — inklusive „Uniform" +
     Farbpicker (Picker-Sichtbarkeit hängt allein am FELD, nie an `starVectorsOn()` — die
     Kopplung gab es in drei Pfaden und war ein Bug).
-  - **`rv_used`:** boolescher Flag-Farbwert, Gruppe „Quality", 2D+3D-Farbe aber keine
+  - **`rv_used`/`fit_used`:** boolesche Flag-Farbwerte, Gruppe „Quality", 2D+3D-Farbe aber keine
     Plot-Achse (`STAR_AXIS_EXCLUDE`). Daten bleiben bool; nur `PLOT_SRC.star.val` coerced
     bool→0/1 (`+v`), damit `.toFixed` auf 2D-Achsen nie an einem Boolean scheitert.
-- ∅-Button `#star-nodata-btn` (`toggleStarNoData`/`_syncStarNoDataBtn`): Sterne ohne Wert fürs
-  Farbfeld grau zeigen oder ausblenden. Nur sichtbar, wenn nach einem Feld gefärbt wird.
+    Stern-Masken (beide Dropdowns, `starMaskPred`): `fit`/`nofit` an `fit_used`, `used` an
+    `rv_used`; `_starMaskAvailable()` versteckt sie, wo das Flag fehlt (Nur-Sterne-Sätze, alte
+    Exporte) und wirft eine gespeicherte Maske beim Laden auf `all` zurück.
+- Zeile „No value" `#star-nodata-row` (Segment `#star-nodata-seg`, `setStarNoData`/
+  `toggleStarNoData`/`_syncStarNoDataBtn`): Sterne ohne Wert fürs Farbfeld grau zeigen oder
+  ausblenden. Nur sichtbar, wenn nach einem Feld gefärbt wird.
 - **Readout-Schema (`star-info`, Dots UND UVW-Pfeile, gleich in der 2D-Plot-Caption):**
   „**x of N** stars" (x = gezeichnete Dots, N = ALLE; ohne „of" wenn x=N), danach ` · `-Teile:
   `k greyed (no value)` / `k greyed (out of range)` / `k hidden (no value)` /
@@ -694,8 +826,14 @@ Neues Popup = EIN Tabelleneintrag.
 
 ### Custom-Dropdown
 `attachCustomDropdown(sel)` — verstecktes natives `<select>` + `.cdrop-btn`/`#cdrop-popup`
-(position:fixed). `cdrop-sync`-Event nach programmatischen Value-Änderungen. Für Plot-Selects und
-Sidebar-„Color by"; 3-Einträge-Selects bleiben nativ.
+(position:fixed). `cdrop-sync`-Event nach programmatischen Value-Änderungen. Für Plot-Selects,
+Sidebar-„Color by" und Feld-„Quantity"; 3-Einträge-Selects bleiben nativ. `hidden`-Optionen
+(und Gruppen ohne sichtbare Einträge) erscheinen nicht in der Liste.
+`attachCustomDropdown(sel, {collapsible:true})` (Sidebar-„Color by" aus
+`populateStarDropdown`, „Quantity" `#arrow-field-select`): Optgroup-Köpfe klappen auf/zu, beim Öffnen ist nur die Gruppe des
+gewählten Eintrags offen (`.has-sel`). Auf-/Zuklappen per CSS-Klasse (`cd-hide`), NICHT per
+Neuaufbau — sonst ist das Klickziel detached und der globale Close-Handler schließt die Liste;
+danach `place()` neu (Höhe ändert sich). Pfeil per `::before`, damit `textContent` = Label bleibt.
 
 ### Settings-Persistenz (`localStorage['vfv_settings_v2']`)
 **Eigener Key seit Okt 2026** (`SETTINGS_KEY`): die eingefrorenen Runs/-Seiten teilen auf
@@ -764,7 +902,10 @@ CSS, aber EIGENE IDs (doppelte IDs brachen den `querySelector`-Test). Inhalt aus
 `initScene`). Exportseitig: `_minisanity_tail()`, `_parameters_dump()` (claude:
 `parameters_used.txt`; taurus: pprint aus `Parameters/<run>.py` mit Drift-Vermerk).
 Tasten: **I** Info, **S** Screenshot, dazu H/?/M/R — im Help unter „Navigation → Keys".
-**Help-Menü** (`help-section`s im HTML ~Zeile 1525) bei neuen Features MITPFLEGEN (User-Wunsch).
+**Help-Menü** (`help-section`s im HTML ~Zeile 1785) bei neuen Features MITPFLEGEN (User-Wunsch).
+Seit Dez. 2026: „About this Visualisation" steht ZUERST (kurz: was der Viewer kann, als
+`.help-list`), danach Navigation, Data sets, Display & interface, … Einträge KURZ und präzise
+halten (eine Zeile pro Button, Details gehören in `title`-Tooltips, nicht in den Help).
 Reihenfolge: ZUERST die Einstellungen (Navigation … Screenshot), DANACH Fließtext (Loaded
 Result, About, Reference Objects, Reset). Einträge kurz.
 
@@ -772,15 +913,16 @@ Result, About, Reference Objects, Reset). Einträge kurz.
 `export_vectorfield.py`: `DATASETS`-Liste, `process_dataset()` rechnet selbst (ohne `run` nur den
 Sternkatalog; fehlende optionale CSV-Spalten → leer, Pflicht nur source_id + X/Y/Z):
 NIFTy-Samples, Curl/Div, Residuen, KDE-Maske, Modell-Spektren). Schalter oben: `SAVE_JSON`,
-`SAVE_HTML_LIGHT`, `LIGHT_LB_LEVELS`.
-- **Batch-Light-Export:** `python export_vectorfield.py batch` (beliebiges Python — der
+`OUTPUT_DIR`, `FROZEN_DIR`, `DEFAULT_OUTPUT_NAME`, `COMPACT_LB_LEVELS`; CLI-Optionen `--dataset=`, `--name=`, `--dust`.
+- **Batch-Export:** `python export_vectorfield.py batch` (beliebiges Python — der
   Treiber subprocesst je Run das richtige Venv) exportiert für jeden Eintrag in `BATCH_RUNS`
-  (Dict oben im Skript, Key "T"/"C") NUR die Light-Version nach `Viewer/Runs/<run>_light.html`
-  (Flag `--light-to-runs`, Hauptdateien bleiben unberührt, kein JSON). index.html-Einträge
+  (Dict oben im Skript, Key "T"/"C") die kompakte Version nach `Viewer/Runs/<run>.html`
+  (je Run `<repo> <run>` im Subprozess; das frühere Flag `--light-to-runs` gibt es nicht mehr,
+  unbekannte `--`-Optionen brechen ab). index.html-Einträge
   bleiben Handarbeit. Gebackene Runs/-Dateien bekommen neue Template-Features nur durch
   Re-Export.
-- **Light-Version** `vectorfield_viewer_light.html`: ohne Dustmap UND nur mit den
-  `LIGHT_LB_LEVELS` (=2) gröbsten Local-Bubble-Stufen (NSIDE 8/16) → ~2.2 MB.
+- **Kompakte Version** `Runs/<name>.html`: ohne Dustmap UND nur mit den
+  `COMPACT_LB_LEVELS` (=2) gröbsten Local-Bubble-Stufen (NSIDE 8/16).
   Viewer-seitig nichts nötig: `refreshLocalBubbleSlider()` leitet Slider-Max aus
   `lbubbleNsides()` ab und klemmt einen gespeicherten Index fest.
 - **Datenformat 2 (Okt 2026):** `{format:2, datasets:[{name, meta, stars, voxels?}],
@@ -824,9 +966,10 @@ NIFTy-Samples, Curl/Div, Residuen, KDE-Maske, Modell-Spektren). Schalter oben: `
   (feste Nachkommastellen kippten Voxel am unteren Slider-Ende in/aus der Maske).
 - Meta: `v_ref`, `sun_motion_lsr`, `voxel_volume`, curl/div/std/density-min/max.
   Frame-abhängiges wird NICHT exportiert (live im Viewer).
-- Sterne: `rv` inkl. Outlier, U/V/W, `rv_used`, `name_luhman`/`name_sigma` ('-' → None via
-  `_cat()`; Spalten optional), `source_id` (STRING), ruwe, age/mass/extinction, `mass_err`,
-  Photometrie, pm/rv + errors + residuals. `rv_good` existiert nicht mehr.
+- Sterne: `rv` inkl. Outlier, U/V/W, `rv_used`, `fit_used` (nur claude), Gruppenfelder aus `STAR_CAT_COLUMNS` ('-' →
+  None via `_cat()`; Spalten optional), `source_id` (STRING), ruwe, age/mass/extinction,
+  `mass_err`, Photometrie, pm/rv + errors + residuals. `rv_good` existiert nicht mehr.
+  Katalogfelder der Nur-Sterne-Sätze (Perseus): `v_a_lsr`/`v_d_lsr`, `name_cluster`.
 - **Noise-Estimation eta:** `_eta_from_posterior()` rekonstruiert den InvGamma-rv-Noise-Faktor
   pro Stern aus den Posterior-Latents (`noise_estimate_*_w_rv[_sampled]`). Sternmenge aus
   **Gaia.csv** (nicht dem Stern-CSV!), gegen die Latent-Längen VERIFIZIERT; Strategien in
@@ -845,6 +988,25 @@ NIFTy-Samples, Curl/Div, Residuen, KDE-Maske, Modell-Spektren). Schalter oben: `
   „Residuals" in `STAR_FIELD_GROUPS`; `eta`/`eta std` in `STAR_3D_COLOR_EXCLUDE`
   (heavy-tailed — 3D färbt man mit `log10 eta`); Info-Karte zeigt η ± std
   (`STAR_INFO_ERRPAIR`).
+- **Run spread (`run_spread.py` → `saves/values/run_spread.npz`, Nov 2026):** eigenes Skript,
+  der Export liest nur das Ergebnis (`RUN_SPREAD_FILE`, `_run_spread_for`). Pro Run startet das
+  Skript sich selbst als `--dump <T|C> <run> <out>` mit der Venv der Pipeline (Laden braucht
+  deren `load_models`/`apply_models`) → Cache `saves/fields/<T|C>_<run>.npz` (Mittelwert +
+  Geometrie, neu sobald `last.pkl` neuer ist oder `--refresh`). Danach reines numpy/scipy:
+  linear (`RegularGridInterpolator`, NaN außerhalb, nie extrapolieren) aufs Gitter von
+  `TARGET` (Claude-Gitter, der Ziel-Run selbst exakt), `spread()` = n_runs + σ_c je
+  Komponente (Std ddof=1 der Run-MITTELWERTE), roher heliozentrischer Frame, NaN bei n < 2;
+  `--selftest` prüft die Formel. Varianten `GROUPS` = all (C+T) / new (C) / old (T), npz-Keys
+  `spread_<g>` (3,…) + `n_runs_<g>` + `groups`. Schrittweite > `MAX_SPACING_RATIO` (1.5) →
+  Abbruch (glätten = User-Entscheid). Der Export hängt je Variante `spread{sfx}_x/y/z` +
+  `n_runs{sfx}` (q16, +0.7 MB light) + `meta.run_spread = {runs, target, groups:{g:{n,min,
+  max}}}` NUR an einen Satz mit GENAU dem Zielgitter (sonst Hinweis; altes npz ohne `groups`
+  → Hinweis „neu laufen lassen").
+  Gitter (Nov 2026): alle Taurus-Runs 40×25×25 @ (−210,−25,−67), Claude 42×23×27 @
+  (−213,−24,−69), beide 3 pc; Knoten in y/z um 1/2 pc versetzt → Interpolation; Taurus deckt
+  85 % des Claude-Gitters (x/z-Ränder), `C test_run` (65×40×40) 100 %. Erster Lauf: 17 Runs,
+  n_runs 10…17; |σ|-Median in der Maske all 5.6 / new 2.0 / old 6.3 km/s, fast ganz in x;
+  Pipeline-Mittel T−C ≈ (+6.5, −0.6, +1.8) km/s. Perseus nie mischen (andere Region).
 - **Dustmap q8:** `reference_objects.dustmap = {grid:{origin,spacing,shape},
   q8:<base64 Uint8 180³>, val_cut, val_max, spacing, color, name}`, 0 = unter Cutoff
   (60. Perzentil), 1..255 log-quantisiert bis val_max (99.5. Perzentil). Das dichte Gitter
@@ -854,6 +1016,10 @@ NIFTy-Samples, Curl/Div, Residuen, KDE-Maske, Modell-Spektren). Schalter oben: `
   `_decodeLbubbleLevel` dequantisiert + cached (`lb._q16`). Fallback legacy `levels`.
 
 ## Datenquellen (Literatur)
+Ein Toggle „Regions" (`objVis.regions`) zeigt Taurus, die Regionen und Musca/CrA/Pipe
+zusammen (Dez. 2026; früher drei: `taurus`/`regions`/`extraClouds` — alte Saves verlieren die zwei
+Keys im `objVis`-Setter). „Region velocities" zeichnet die Pfeile, die es gibt (Taurus +
+Regionen mit `uvw`; Musca/CrA/Pipe haben keine).
 Taurus+Regionen: Zhou, Li & Chen 2025 (arXiv:2509.18496) Tab. 2 · Per-Tau Shell (Zentrum+Radius):
 Bialy 2021 Tab. 1 · Orion-Eridanus: grobe Ellipsoid-Näherung (Joubaud 2020, Pon 2014/16) ·
 Local Bubble: Pelgrims 2020 (L19_map-inner_final.fits) · Musca/CrA/Pipe: Zucker 2020/21 ·
@@ -913,6 +1079,12 @@ ein, führt fn aus, tauscht zurück. `dsActive` = der Satz, den die Sidebar bear
   `star-info`) sind mit **`_uiCtx()`** gesperrt, solange ein nicht-aktiver Satz eingetauscht
   ist. Globale Pfade, die Satz-Layer anfassen (setViewerStyle, Custom-Style-Farben,
   customGroupsChanged, animate→tickParticles), laufen über forEachDataset.
+- **Region ein/aus:** `●/○` neben dem Namen (`.ds-eye`, `toggleRegionVisible(i)`) kippt nur
+  `DS[i].root.visible` + `regionHidden` (DS_SET, persistiert), keine Rebuilds; die Schalter der
+  Region bleiben unangetastet. Raycasts ignorieren `.visible`, deshalb fragen `_dsHitDist`,
+  `_hoverAt`, `_clickPick`, die Gruppenauswahl sowie Screenshot-Colorbars und Partikel-Tick
+  `regionHidden` selbst ab. Neuer Pfad, der Sterne/Voxel eines Satzes anfasst = dort auch prüfen.
+  Ohne Wechsler (ein Satz) wird ein gespeichertes `regionHidden` verworfen.
 - **Wechsel `setActiveDataset(i)`:** `_flushDeferred()` (offene rAF-/debounce-Rebuilds gehören
   dem ALTEN Satz — `debounce` merkt sich dafür fn, `flushDebounces()`), Swap, `_syncDatasetUI()`
   (= Sidebar komplett aus dem Zustand: `_syncDsWidgets` + `_postRestoreSync` + Dropdowns +
@@ -932,14 +1104,53 @@ ein, führt fn aus, tauscht zurück. `dsActive` = der Satz, den die Sidebar bear
 - **Nur Sterne (`run=None`, `hasField()` false):** `DATA.voxels = []`, `meta.extent` aus den
   Sternen, `meta.spacing` = Gitterabstand der Feld-Sätze (sonst 1/40 der Ausdehnung) für
   Sterngrößen. Alle Feld-Builder inkl. Achsen/Box brechen ab; `_syncFieldAvailability()`
-  versteckt Feld-Toggles, Reference Frame, Mask, Field-Plot und „RV used"; Sterne beim Laden
+  versteckt Feld-Toggles, Reference Frame, Mask, Field-Plot und die Inferenz-Masken; Sterne beim Laden
   an. Settings werden nur ausgeblendet, nie verändert.
 - **Ohne Massen (`_noMass()`, meta.mask_kind "stars"):** Maske/KDE nur über die Sterndichte
   (`recomputeMaskDensity` ohne md), „By mass" + Cloud-Felder ρ/½ρv² ausgeblendet,
   cloudField → stellar_density.
 - Wechsler `#section-datasets` (nur bei ≥2 Sätzen), Help-Eintrag „Data sets". HUD-Tag:
   `_syncRunTag()` („Taurus · [C] test_no_sigma" bei mehreren Sätzen).
+- **Perseus** (`run="perseus"`, Okt 2026; 76×52×46 @ 3 pc, keine Massen → Maske über die
+  Sterndichte): `stars` bleibt im Eintrag Pflicht, weil `data.filename` der Run-Config der
+  reine Katalog ohne Gaia-Spalten ist. Das Gitter ist 7× so groß wie Taurus: Der
+  Bandbreiten-Regler kostet ~300 ms pro Schritt (headless, Taurus ~15 ms) und läuft
+  koalesziert, aber sichtbar stufig. 2545 von 2622 Sternen im Fit, 523 mit RV.
+  `Data/perseus_r26_anker_catalog_gaia.csv` aus
+  `ClaudeVelocityField/vfield/tools/gaia_enrich.py` (Katalog + Gaia DR3 per source_id, Herkunft und
+  Spaltenbedeutung in `ClaudeVelocityField/CLAUDE.md`, „Data sources"). Aus dem Katalog gehen
+  nur Cluster (`final_label` → `name_cluster`) und `v_a_lsr`/`v_d_lsr` in den Viewer; region,
+  tier, membership, rep_stability, ambiguous_max bleiben bewusst draußen (User-Entscheid, stehen
+  weiter im CSV). Neue Katalogspalte = in `STAR_CAT_COLUMNS`/`num` des Exports + in
+  `STAR_FIELD_GROUPS`/`STAR_FIELD_LABELS` des Templates eintragen. age/mass/extinction fehlen dort
+  bewusst: kommen nicht aus Gaia (GSP-Phot `azero_gspphot` hätten nur 1733 Sterne, und A₀ ist
+  kein Av aus dem Isochronen-Fit).
+- **Smoke-Test echter Mehrsatz-Dateien:** synchron (`initScene()` im Harness-Script), NICHT mit
+  `--virtual-time-budget` — das lief bei der echten Datei >120 s in den Timeout. Kamera im
+  Harness: `_camRestored=true` setzen, sonst stellt das Auto-Init sie zurück. Frame-Zeiten nur mit
+  `gl.readPixels` nach dem Render messen, sonst misst man nur den JS-Anteil.
 - **Tests:** `tests/make_test.py` baut zusätzlich `test_multi.html` (Alpha Feld+Massen, Beta Feld
-  ohne Massen woanders, Gamma nur Sterne, Format 2); `run_tests.sh` fährt beide (Multi mit
+  ohne Massen woanders, Gamma nur Sterne + Perseus-Katalogfelder, Format 2); `run_tests.sh` fährt beide (Multi mit
   `--virtual-time-budget`, prüft auch das Auto-Init-Re-Init). Feldpfeile und Sternvektoren
   teilen `_vectorGlyphMeshes()` (Cone+Shaft-Helper).
+
+## Gaia-Release je Datensatz (Dez. 2026)
+
+- DATASETS-Eintrag `gaia_release="DR3"|"DR4"` → `meta.gaia_release`; der Viewer
+  zeigt es in der Run Information (I, `#info-gaia` unter „Loaded Result“: „Gaia data:
+  Gaia DR4 · stars only (no field)“) und im Run-Tag. Keine Sidebar-Sektion mehr. Ohne Eintrag: Run-Config (`data.gaia_release`,
+  taurus-Repo immer DR3) bzw. Spalte `dr4_match` im Sternkatalog; ein
+  widersprechender Eintrag bricht den Export ab. Alte Exporte ohne das Feld:
+  Zeile bleibt ausgeblendet.
+- `--dataset=<name>` (mehrfach) exportiert nur diese Einträge, Ausgabe nach dem
+  Namen (`Runs/taurus_dr4.html`); `continued_work` bleibt unberührt. „Taurus DR4" hat
+  `default=False` und fehlt deshalb im Standard-Export. DR4-Vorschau ohne Feld:
+  `../ClaudeVelocityField/.venv/bin/python export_vectorfield.py claude --dataset="Taurus DR4"`
+  (554 Sterne, Massen per DR3-source_id; 156430817820015232 per `--drop` raus).
+- Sternkarte (3D-Klick): kleiner `copy`-Button neben der source_id (gemeinsamer Helfer
+  `_copyButton` mit „copy IDs“ der 2D-Plots, Fallback execCommand für file://).
+- Sternfelder `ra`, `dec` (Gruppe Position, deg) und `parallax error` (Gruppe Errors, mas):
+  3D-Farbe, 2D-Farbe und Plotachse (ra/dec bewusst NICHT in STAR_3D_COLOR_EXCLUDE, anders
+  als x/y/z). Export: `STAR_COLOR_FIELDS` + `num` in process_dataset.
+- claude ohne `stars`: Stern-CSV = `data.path`/`data.filename` des Runs (ein
+  DR4-Run nimmt also `Data/DR4/…`).

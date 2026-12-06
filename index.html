@@ -58,99 +58,92 @@
 </head>
 <body>
 <main>
-  <h1>3D velocity field of the Taurus molecular cloud complex</h1>
+  <h1>3D velocity field of the Taurus molecular cloud</h1>
   <p class="sub">Interactive viewer for a velocity field reconstructed from <em>Gaia</em> DR3
   astrometry and radial velocities using Bayesian information field theory (NIFTy).
-  Runs entirely in the browser — no installation, nothing is uploaded.</p>
+  Runs entirely in the browser — no installation, nothing is uploaded.
+  Computer or laptop recommended</p>
 
   <section style="margin-top:0">
-    <h3>Current version</h3>
-    <div class="cards">
-      <a class="card" href="vectorfield_viewer_data.html">
-        <h2>Continued work →</h2>
-        <div class="badge">updated after the thesis</div>
-        <p>The viewer as it develops further, with every feature: several regions in one file — a
-        switcher at the top of the menu selects the region the settings apply to — and regions with
-        stars only. Includes the 3D dust map of Edenhofer et al. (2024) for comparison and the Local
-        Bubble surface at full detail. Currently Taurus; further regions follow.</p>
-        <div class="meta">11 MB file</div>
+      <a class="card" href="Runs/continued_work_dust.html">
+        <h2>Current version</h2>
+        <div class="badge">experimental</div>
+        <p>Continued work after the thesis. Several regions in one file, currently Taurus and Perseus, 
+          each with its stars and reconstructed velocity field; further regions may follow.</p>
       </a>
     </div>
   </section>
+
+<!--
+  <section>
+    <h3>Gaia DR4 preview</h3>
+    <p style="margin:0 0 .9rem;color:var(--text2);font-size:.92rem;">
+      The Taurus stellar sample with <em>Gaia</em> DR4 astrometry and radial velocities
+      (released December 2026), matched to the DR3 sample by source ID. Stars only — no
+      velocity field has been reconstructed from DR4 yet.</p>
+    <div class="cards">
+      <a class="card" href="Runs/taurus_dr4.html">
+        <h2>Taurus, DR4 stars →</h2>
+        <div class="badge">stars only</div>
+        <p>554 of the 557 stars, coloured and plotted like in the other versions.</p>
+      </a>
+    </div>
+  </section>
+-->
 
   <section>
   <h3>Thesis version</h3>
   <p style="margin:0 0 .9rem;color:var(--text2);font-size:.92rem;">
     The run and viewer as shown in the bachelor's thesis, kept unchanged.</p>
   <div class="cards">
-    <a class="card" href="Runs/test_no_sigma_light.html">
+    <a class="card" href="Runs/thesis/test_no_sigma_light.html">
       <h2>Compact →</h2>
       <div class="badge">recommended</div>
       <p>The reconstructed velocity field and the stellar sample — everything the thesis
-      analyses. The Local Bubble surface comes at reduced detail.</p>
-      <div class="meta">2 MB file</div>
+      analyses.</p>
     </a>
 
-    <a class="card" href="Runs/test_no_sigma_full.html">
+    <a class="card" href="Runs/thesis/test_no_sigma_full.html">
       <h2>Compact + dust map →</h2>
       <div class="badge">external data for comparison</div>
       <p>The same viewer, plus the 3D dust map of Edenhofer et al. (2024) to compare the
-      reconstruction with the dust distribution, and the Local Bubble surface at full detail.</p>
-      <div class="meta">12 MB file</div>
+      reconstruction with the dust distribution.</p>
     </a>
   </div>
-  </section>
-
-  <section>
-    <h3>Features</h3>
-    <ul>
-      <li><b>Reference frames</b> — heliocentric, relative to the Taurus bulk motion, the LSR, or a custom vector.</li>
-      <li><b>Colour by anything</b> — velocity components, divergence, vorticity, posterior
-          uncertainty, stellar age, mass, membership group.</li>
-      <li><b>Adjustable mask</b> — move the density threshold to see where the field is constrained
-          by data and where it extrapolates.</li>
-      <li><b>Streamlines and 2D plots</b> — animated tracers, histograms, scatter plots,
-          colour–magnitude diagrams, power spectra.</li>
-      <li><b>Export</b> — screenshots and videos.</li>
-    </ul>
-    <p style="margin:.4rem 0 0;color:var(--text2);font-size:.82rem;">
-      Press <b>H</b> or <b>?</b> inside the viewer for an overview of the controls and keyboard shortcuts.</p>
   </section>
 
   <section>
     <h3>Other runs (thesis snapshots)</h3>
     <p style="margin:0 0 .9rem;color:var(--text2);font-size:.92rem;">
       The thesis viewer with a different reconstruction embedded, in the compact version, kept as they were at the
-      time of the thesis. Press <b>I</b> inside any of them for its exact parameters and convergence record.</p>
+      time of the thesis. Press <b>I</b> inside any of them for its exact parameters and details of the inference.</p>
     <div class="runs">
 
       <div class="run">
         <span class="run-name">test_with_sigma</span>
-        <span class="run-tag">rewritten pipeline</span>
+        <span class="run-tag">updated pipeline</span>
         <span class="run-desc">Same data and grid as the default run, but the stars are allowed a motion
           of their own on top of the field: one common dispersion is inferred alongside the field and
-          added to every measurement uncertainty, so a deviating star no longer has to be absorbed by
-          bending the field towards it.</span>
-        <span class="run-links"><a href="Runs/test_with_sigma_light.html">open →</a></span>
+          added to every measurement uncertainty to account for intrinsic motions beside the velocity field.</span>
+        <span class="run-links"><a href="Runs/thesis/test_with_sigma_light.html">open →</a></span>
       </div>
 
       <div class="run">
         <span class="run-name">test_no_sigma_seed</span>
-        <span class="run-tag">rewritten pipeline</span>
+        <span class="run-tag">updated pipeline</span>
         <span class="run-desc">A repetition of the default run with a different random seed. The seed
-          controls every random number the inference uses: the field it starts from, and the samples it
-          draws to trace the posterior. A different seed sends the run along a different path, which
-          separates the features the data demand from those the algorithm was free to invent.</span>
-        <span class="run-links"><a href="Runs/test_no_sigma_seed_light.html">open →</a></span>
+          controls every random number the inference uses for the field it starts from and the samples it
+          draws to trace the posterior.</span>
+        <span class="run-links"><a href="Runs/thesis/test_no_sigma_seed_light.html">open →</a></span>
       </div>
 
       <div class="run">
         <span class="run-name">test_no_sigma_seed2</span>
-        <span class="run-tag">rewritten pipeline</span>
+        <span class="run-tag">updated pipeline</span>
         <span class="run-desc">A second repetition with yet another seed. Here the prior on the power
           spectrum is also pushed towards smoother fields, which suppresses structure on the smallest
           scales.</span>
-        <span class="run-links"><a href="Runs/test_no_sigma_seed2_light.html">open →</a></span>
+        <span class="run-links"><a href="Runs/thesis/test_no_sigma_seed2_light.html">open →</a></span>
       </div>
 
       <div class="run">
@@ -161,9 +154,8 @@
           velocities are restricted to −30…30 km/s and the RUWE cut comes from a
           position-dependent Gaia query, leaving 89 stars with a radial velocity. It carries the same
           code error as ruwe_test, but shows the usual behaviour of the noise estimation: a median
-          η of 5 inflates the radial-velocity errors by more than a factor of two, against 1.95 in
-          ruwe_test.</span>
-        <span class="run-links"><a href="Runs/parameters_old_light.html">open →</a></span>
+          η of 5 inflates the radial-velocity errors making them less significant for the reconstruction.</span>
+        <span class="run-links"><a href="Runs/thesis/parameters_old_light.html">open →</a></span>
       </div>
 
       <div class="run">
@@ -175,26 +167,24 @@
           runs develop stays away. The RUWE threshold is fixed at 1.4 here rather than taken from the
           position-dependent query, and a code error let 112 stars into the fit where the cuts should
           have kept 114.</span>
-        <span class="run-links"><a href="Runs/ruwe_test_light.html">open →</a></span>
+        <span class="run-links"><a href="Runs/thesis/ruwe_test_light.html">open →</a></span>
       </div>
 
       <div class="run">
         <span class="run-name">test_new_param</span>
         <span class="run-tag">original pipeline</span>
         <span class="run-desc">A later run of the original pipeline, close to the setup the rewritten
-          pipeline still uses: no noise estimation, and a much tighter prior on how strongly the field
+          pipeline still uses: no noise estimation, and a tighter prior on how strongly the field
           may vary. The RUWE cut is dropped in favour of a cut on the
-          radial-velocity error, which keeps 156 stars with a radial velocity, and the field offsets
-          are centred on the mean motion of Galli et al. (2019).</span>
-        <span class="run-links"><a href="Runs/test_new_param_light.html">open →</a></span>
+          radial-velocity error, which keeps 156 stars with a radial velocity.</span>
+        <span class="run-links"><a href="Runs/thesis/test_new_param_light.html">open →</a></span>
       </div>
 
     </div>
   </section>
 
   <footer>
-    Part of a bachelor's thesis on the kinematics of the Taurus star-forming region.
-    Source: <a href="https://github.com/DerEppi/Viewer">github.com/DerEppi/Viewer</a>
+    Part of a bachelor's thesis on the kinematics of the Taurus star-forming region.</a>
   </footer>
 </main>
 </body>

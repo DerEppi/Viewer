@@ -10,3 +10,6 @@ saves/*
 *.json
 *.fits
 *.pkl
+
+
+Runs/taurus_dr4.html

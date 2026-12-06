@@ -11,6 +11,8 @@ die HTML-Vorlage (Viewer/vectorfield_viewer.html) ein.
       ../ClaudeVelocityField/.venv/bin/python export_vectorfield.py          (DATASETS)
       ../ClaudeVelocityField/.venv/bin/python export_vectorfield.py claude <run>
       ../TaurusVelocityField/.venv/bin/python export_vectorfield.py taurus [<run>]
+    Optionen: --dataset=<name> (nur diese DATASETS-Einträge, mehrfach),
+              --name=<datei> (Ausgabename), --dust (zusätzlich _dust.html)
 
     taurus → TaurusVelocityField (Thesis-Runs, alte Pipeline):
              Runs/<name>/results/last.pkl + Parameters/<name>.py,
@@ -18,17 +20,20 @@ die HTML-Vorlage (Viewer/vectorfield_viewer.html) ein.
              Posterior-Latents.  Venv: TaurusVelocityField/.venv
     claude → ClaudeVelocityField (neue vfield-Pipeline):
              Runs/<name>/last.pkl + parameters_used.txt (kann nie vom
-             Checkpoint abdriften), Visualisation/simple_functions.py,
-             rv_used aus dem ECHTEN Inferenz-Datenlader (vfield). eta wird
-             (noch) nicht rekonstruiert — andere Latent-Struktur; die Felder
-             bleiben leer und der Viewer blendet sie aus.
+             Checkpoint abdriften), Loader aus dem vfield-Paket,
+             fit_used/rv_used/eta aus dem ECHTEN Inferenz-Code (vfield), also
+             auch nach outside_sample_policy. Runs ohne Noise Estimation
+             haben kein eta; der Viewer blendet die Felder dann aus.
              Venv: ClaudeVelocityField/.venv
 
-Erzeugt: Viewer/vectorfield_viewer_data.html (+ _light.html ohne Dustmap).
+Erzeugt: Viewer/Runs/<name>.html — kompakt (ohne Dustmap, Local Bubble nur
+in den groben Stufen); mit --dust zusätzlich Viewer/Runs/<name>_dust.html
+(mit Dustmap und voller Local Bubble). <name>: continued_work (DATASETS),
+der Run (`<repo> <run>`), die --dataset-Namen (z. B. taurus_dr4) oder --name.
 Datenformat 2: {"format":2, "datasets":[{name, meta, stars, voxels?}],
 "reference_objects"} — Sterne als Spalten, Voxel 16-Bit-quantisiert (_q16).
-Die Dateien in Viewer/Runs/ sind eingefrorene BSc-Thesis-Aufnahmen: der Export
-überschreibt dort nie eine bestehende Datei (_guard_output).
+Viewer/Runs/thesis/ hält die eingefrorenen BSc-Thesis-Aufnahmen: dorthin
+schreibt der Export nie (_guard_output).
 """
 
 # ── Repo-Wahl ─────────────────────────────────────────────────────────────────
@@ -41,15 +46,13 @@ import os
 import sys
 from pathlib import Path
 
-# ── Batch-Light-Export ────────────────────────────────────────────────────────
+# ── Batch-Export ──────────────────────────────────────────────────────────────
 # `python export_vectorfield.py batch` exportiert für JEDEN Eintrag die
-# Light-Version nach Viewer/Runs/<run>_light.html — Venv je Pipeline wird
-# automatisch gewählt (Subprozess), die Hauptdateien (vectorfield_viewer_data
-# .html/_light.html) bleiben unangetastet. Key "T" = TaurusVelocityField,
+# kompakte Version nach Viewer/Runs/<run>.html — Venv je Pipeline wird
+# automatisch gewählt (Subprozess). Key "T" = TaurusVelocityField,
 # "C" = ClaudeVelocityField. index.html-Einträge bleiben Handarbeit.
-# Viewer/Runs/ ist das Archiv der BSc-Thesis-Aufnahmen: schon vorhandene Dateien
-# überschreibt der Export nie (_guard_output) — die Einträge unten sind damit
-# eingefroren, neue Runs bekommen eine neue Datei.
+# Die Thesis-Aufnahmen dieser Runs liegen eingefroren in Viewer/Runs/thesis/
+# (<run>_light.html); ein Batch-Lauf legt daneben NEUE Dateien in Runs/ an.
 BATCH_RUNS = {
     "T": ["parameters_old", "ruwe_test", "test_new_param"],
     "C": ["test_no_sigma_seed", "test_no_sigma_seed2", "test_with_sigma"],
@@ -72,12 +75,12 @@ if len(sys.argv) > 1 and sys.argv[1].strip().lower() == "batch":
         for run in runs:
             print(f"\n═══ [{key}] {run} ═══", flush=True)
             r = subprocess.run([str(venv_py), str(Path(__file__).resolve()),
-                                repo_long, run, "--light-to-runs"])
+                                repo_long, run])
             (fails if r.returncode else done).append(f"[{key}] {run}")
     print(f"\nBatch fertig: {len(done)} ok" + (f", FEHLGESCHLAGEN: {fails}" if fails else ""))
     for name in done:
         run = name.split("] ", 1)[1]
-        p = _VIEWER / "Runs" / f"{run}_light.html"
+        p = _VIEWER / "Runs" / f"{run}.html"
         if p.exists():
             print(f"  {p.name}  ({p.stat().st_size/1e6:.1f} MB)")
     sys.exit(1 if fails else 0)
@@ -89,8 +92,17 @@ from scipy.interpolate import RegularGridInterpolator
 from astropy.coordinates import Galactic, ICRS
 import astropy.units as u_ap
 
-# Flags (z. B. --light-to-runs vom Batch-Treiber) von den Positionsargumenten trennen
-LIGHT_TO_RUNS = "--light-to-runs" in sys.argv[1:]
+# Flags von den Positionsargumenten trennen
+# --dataset=<name> (mehrfach möglich): nur diese DATASETS-Einträge exportieren
+# --name=<datei>: Ausgabename (Runs/<datei>.html), sonst s. OUTPUT_NAME unten
+# --dust: zusätzlich Runs/<name>_dust.html mit Dustmap + voller Local Bubble
+ONLY_DATASETS = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--dataset=")]
+_name_flags   = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--name=")]
+SAVE_HTML_DUST = "--dust" in sys.argv[1:]
+_known_flags = ("--dataset=", "--name=", "--dust")
+_bad_flags = [a for a in sys.argv[1:] if a.startswith("--") and not a.startswith(_known_flags)]
+if _bad_flags:
+    sys.exit(f"Unbekannte Option(en): {_bad_flags} — bekannt: --dataset=…, --name=…, --dust")
 _args = [a for a in sys.argv[1:] if not a.startswith("--")]
 if _args:
     REPO = _args[0]
@@ -115,23 +127,30 @@ if REPO == "taurus":
         gal_to_icrs,
     )
 else:
-    # Visualisation/simple_functions setzt selbst den vfield-sys.path (ROOT)
-    sys.path.insert(0, str(REPO_ROOT / "Visualisation"))
-    from simple_functions import (
-        apply_models, calculate_mask, load_models, load_parameters, load_samples,
-        gal_to_icrs,
-    )
+    # die früheren Visualisation/simple_functions liegen jetzt im vfield-Paket
+    sys.path.insert(0, str(REPO_ROOT))
+    from vfield.config import load_run_parameters as load_parameters
+    from vfield.coordinates import calculate_mask, gal_to_icrs
+    from vfield.field_model import apply_models, load_models
+    from vfield.inference import load_samples
     from vfield.data_loading import load_stellar_data
+    from vfield.likelihood import SAMPLED_POPULATIONS, _prepare_sampled_population
 
 # ── Ausgabe-Konfiguration ──────────────────────────────────────────────────────
 HTML_TEMPLATE          = VIEWER_DIR / "vectorfield_viewer.html"
-HTML_OUTPUT            = VIEWER_DIR / "vectorfield_viewer_data.html"
+OUTPUT_DIR             = VIEWER_DIR / "Runs"
+FROZEN_DIR             = OUTPUT_DIR / "thesis"   # eingefrorene Thesis-Aufnahmen
+DEFAULT_OUTPUT_NAME    = "continued_work"        # Export der DATASETS-Liste
 SAVE_JSON              = False
 JSON_OUTPUT            = VIEWER_DIR / "saves/vectorfield_data.json"
-SAVE_HTML_LIGHT        = True
-HTML_OUTPUT_LIGHT      = VIEWER_DIR / "vectorfield_viewer_light.html"
-# Light-Version: ohne Dustmap und nur mit den N gröbsten Local-Bubble-Stufen
-LIGHT_LB_LEVELS        = 2
+# Kompakte Version (immer): ohne Dustmap und nur mit den N gröbsten
+# Local-Bubble-Stufen. Die _dust-Version (--dust) hat beides voll.
+COMPACT_LB_LEVELS      = 2
+
+# Inter-Run-Streuung aus run_spread.py (eigenes Skript, s. dort). Wird an jeden
+# Datensatz gehängt, dessen Gitter GENAU das Zielgitter der Datei ist; fehlt die
+# Datei oder passt kein Gitter, exportiert der Viewer einfach ohne "Run spread".
+RUN_SPREAD_FILE        = VIEWER_DIR / "saves/values/run_spread.npz"
 
 # ── Datensätze (ein Eintrag pro Region; Reihenfolge = Wechsler im Viewer) ──────
 #   name        Anzeigename im Viewer-Wechsler. Eindeutig — der Viewer speichert
@@ -146,14 +165,31 @@ LIGHT_LB_LEVELS        = 2
 #               ohne Massen maskiert der Viewer über die Sterndichte.
 #   mask_level  Default-Maskenschwelle (optional, nur mit run): M☉/pc³ mit
 #               Massen, sonst Sterne/pc³.
+#   default     False = nur mit --dataset exportiert, nicht im Standard-
+#               Export (continued_work). Fehlt = True.
+#   gaia_release "DR3" | "DR4" — steht im Viewer in der Run Information (I).
+#               Optional: ohne Eintrag kommt es aus der Run-Config
+#               (data.gaia_release; taurus-Repo immer DR3) bzw. bei reinen
+#               Sternkatalogen aus der Spalte dr4_match (DR4-Kopie). Ein
+#               Eintrag, der dem widerspricht, bricht den Export ab.
 DATASETS_BY_REPO = {
     "claude": [
         dict(name="Taurus", run="test_no_sigma",
              masses="../Chronos/Masses/results.csv",
              # Wert wie plot_data.py (die neuen Configs haben keine
              # posterior_plotting-Sektion mehr)
-             mask_level=0.001),
-        # dict(name="Perseus", run=None, stars="Data/perseus.csv"),
+             mask_level=0.001, gaia_release="DR3"),
+        # Katalog + Gaia-DR3-Spalten: vfield/tools/gaia_enrich.py im ClaudeVelocityField.
+        # stars explizit: data.filename der Run-Config hat keine Gaia-Spalten.
+        # Ohne Massen, Maske also über die Sterndichte.
+        dict(name="Perseus", run="perseus",
+             stars="Data/perseus_r26_anker_catalog_gaia.csv", gaia_release="DR3"),
+        # Gaia-DR4-Kopie der Taurus-Liste (gaia_enrich.py --dr4), nur Sterne —
+        # Vorschau ohne Feld, bis ein DR4-Run existiert:
+        #   python export_vectorfield.py claude --dataset="Taurus DR4"
+        dict(name="Taurus DR4", run=None, default=False,
+             stars="Data/DR4/taurus_core_sigma_age-Feb-2025-luhman-comparison.csv",
+             masses="../Chronos/Masses/results.csv", gaia_release="DR4"),
     ],
     "taurus": [
         dict(name="Taurus", run="final_run",
@@ -162,31 +198,48 @@ DATASETS_BY_REPO = {
     ],
 }
 DATASETS = DATASETS_BY_REPO[REPO]
+if ONLY_DATASETS:
+    _unknown = [n for n in ONLY_DATASETS if n not in {d["name"] for d in DATASETS}]
+    if _unknown:
+        sys.exit(f"--dataset: {_unknown} nicht in DATASETS "
+                 f"({', '.join(d['name'] for d in DATASETS)})")
+    DATASETS = [d for d in DATASETS if d["name"] in ONLY_DATASETS]
+else:
+    DATASETS = [d for d in DATASETS if d.get("default", True)]
 if len(_args) > 1:   # CLI `<repo> <run>`: genau dieser eine Run
     DATASETS = [dict(DATASETS[0], run=_args[1])]
 
-# Batch-Modus (--light-to-runs): NUR die Light-Version schreiben, direkt nach
-# Viewer/Runs/<run>_light.html — die Hauptdateien bleiben der aktuelle Hauptrun.
-if LIGHT_TO_RUNS:
-    SAVE_JSON         = False
-    SAVE_HTML_LIGHT   = True
-    HTML_OUTPUT       = None
-    HTML_OUTPUT_LIGHT = VIEWER_DIR / "Runs" / f"{DATASETS[0]['run']}_light.html"
+# Ausgabename: --name, sonst der Run (`<repo> <run>`), sonst die --dataset-
+# Namen (z. B. "Taurus DR4" → taurus_dr4), sonst continued_work.
+def _slug(text):
+    return "".join(ch if ch.isalnum() else "_" for ch in str(text).lower()).strip("_")
+
+if _name_flags:
+    OUTPUT_NAME = _slug(_name_flags[-1])
+elif len(_args) > 1:
+    OUTPUT_NAME = _slug(_args[1])
+elif ONLY_DATASETS:
+    OUTPUT_NAME = "_".join(_slug(n) for n in ONLY_DATASETS)
+else:
+    OUTPUT_NAME = DEFAULT_OUTPUT_NAME
+HTML_OUTPUT      = OUTPUT_DIR / f"{OUTPUT_NAME}.html"
+HTML_OUTPUT_DUST = OUTPUT_DIR / f"{OUTPUT_NAME}_dust.html"
 
 
 def _guard_output(path):
-    """Viewer/Runs/ ist das Archiv der BSc-Thesis-Aufnahmen (Thesis-Hauptversion
-    test_no_sigma_{full,light} + die übrigen Runs der Landing Page). Eine dort
-    bereits liegende Datei wird NIE überschrieben — auch nicht vom Batch-Modus."""
+    """Viewer/Runs/thesis/ ist das Archiv der BSc-Thesis-Aufnahmen
+    (Thesis-Hauptversion test_no_sigma_{full,light} + die übrigen Runs der
+    Landing Page): dorthin schreibt der Export NIE."""
     if path is None:
         return
     path = Path(path).resolve()
-    if path.parent == (VIEWER_DIR / "Runs").resolve() and path.exists():
-        sys.exit(f"ABBRUCH: {path.name} ist eine eingefrorene Thesis-Aufnahme in "
-                 f"Viewer/Runs/ und wird nicht überschrieben.")
+    if FROZEN_DIR.resolve() in path.parents:
+        sys.exit(f"ABBRUCH: {path} liegt im Archiv der eingefrorenen Thesis-"
+                 f"Aufnahmen (Viewer/Runs/thesis/) und wird nicht geschrieben.")
 
 _guard_output(HTML_OUTPUT)
-_guard_output(HTML_OUTPUT_LIGHT if SAVE_HTML_LIGHT else None)
+_guard_output(HTML_OUTPUT_DUST if SAVE_HTML_DUST else None)
+OUTPUT_DIR.mkdir(exist_ok=True)
 
 # Referenz-Assets (Local-Bubble-/Dustmap-npz): eigener Ordner zuerst, dann die
 # saves/values beider Repos (dort liegen die bereits berechneten Dateien).
@@ -686,17 +739,140 @@ def _q16(arr):
 # Sternfelder, die der Viewer als Farbe/Plotachse anbietet (nur die mit Werten).
 STAR_COLOR_FIELDS = [
     "age", "rv", "pmra", "pmdec", "mass", "mass_err", "extinction", "ruwe",
-    "pmra error", "pmdec error", "rv error",
+    "pmra error", "pmdec error", "rv error", "parallax error", "ra", "dec",
     "pmra residual", "pmdec residual", "rv residual",
     "pmra residual weighted", "pmdec residual weighted",
     "rv residual weighted", "rv residual eta weighted",
     "eta", "eta std", "log10 eta",
     "U", "V", "W", "BP-RP", "G-RP", "abs_g_mag",
+    "v_a_lsr", "v_d_lsr",
 ]
+
+# Kategorische Sternfelder: Viewer-Feld → CSV-Spalte. Optional — fehlt die Spalte,
+# blendet der Viewer die Farb-/Filteroption aus.
+#   name_luhman/name_sigma  Luhman-Census und SigMA-Clustering ('-' = keine Gruppe)
+#   name_cluster  Perseus-Katalog (final_label)
+STAR_CAT_COLUMNS = {
+    "name_luhman": "name_luhman", "name_sigma": "name_sigma",
+    "name_cluster": "final_label",
+}
 
 # Default-Maskenschwelle ohne Massen, als Anteil am Peak der Sterndichte: bei
 # test_no_sigma liegt die Massen-Schwelle 0.001 M☉/pc³ bei 4.4 % des Peaks.
 MASK_PEAK_FRAC_NO_MASS = 0.044
+
+
+def _fit_star_sets(parameters, sd):
+    """Sternmengen einer claude-Inferenz, Masken in sd-Reihenfolge.
+
+    → (used, exact_rv, sampled_rv): used = der Stern steckt in einem Likelihood-
+    Faktor; exact_rv/sampled_rv = die rv-Sterne in der Reihenfolge der Latents
+    noise_estimate_exact/_sampled. Läuft über denselben Code wie build_likelihood
+    (eingefrorene Draws + outside_sample_policy) — sd.rv_valid gilt VOR dem Drop.
+    """
+    exact, rv_valid = np.asarray(sd.exact, dtype=bool), np.asarray(sd.rv_valid, dtype=bool)
+    model = parameters["model"]
+    used, sampled_rv = exact.copy(), np.zeros_like(exact)
+    for with_rv, tag in SAMPLED_POPULATIONS:
+        m = ~exact & (rv_valid if with_rv else ~rv_valid)
+        if not m.any():
+            continue
+        kept = _prepare_sampled_population(
+            sd, parameters["geometry"], m, model["n_parallax_samples"],
+            model["parallax_quadrature"], parameters["random_seed"], tag,
+            model.get("outside_sample_policy", "error"),
+            float(model.get("min_inside_fraction", 0.5)),
+            f"sampled {'RV' if with_rv else 'no-RV'} population")
+        if kept is None:
+            continue
+        used |= kept[0]
+        if with_rv:
+            sampled_rv = kept[0]
+    return used, exact & rv_valid, sampled_rv
+
+
+def _eta_from_fit(parameters, samples, sd, exact_rv, sampled_rv):
+    """η pro Stern aus den noise_estimate-Latents → (mean, std) in sd-Reihenfolge.
+
+    NaN ohne η (kein rv im Fit). Wie plot_data.py Sektion 3b; die Sternzahlen
+    werden gegen die Latent-Längen geprüft, ein Mismatch lässt die Felder leer.
+    """
+    n = len(sd.source_id)
+    eta_mean, eta_std = np.full(n, np.nan), np.full(n, np.nan)
+    if not parameters["model"].get("do_noise_estimation"):
+        print("eta: Run ohne Noise Estimation — Felder bleiben leer.")
+        return eta_mean, eta_std
+    import jax
+    import nifty.re as jft
+    ne, tree = parameters["model"]["noise_estimation_kwargs"], samples.samples.tree
+    for key, sel in (("noise_estimate_exact", exact_rv), ("noise_estimate_sampled", sampled_rv)):
+        n_sel = int(sel.sum())
+        n_lat = np.shape(tree[key])[-1] if key in tree else 0
+        if n_sel != n_lat:
+            print(f"WARNUNG eta: {key} hat {n_lat} Sterne im Posterior, nachgespielt "
+                  f"{n_sel} — Felder bleiben leer, fit_used/rv_used sind unverifiziert.")
+            return np.full(n, np.nan), np.full(n, np.nan)
+        if n_sel:
+            prior = jft.InvGammaPrior(ne["alpha"], ne["scale"], name=key, shape=(n_sel,))
+            eta = np.asarray(jax.vmap(prior)(samples.samples))
+            eta_mean[sel], eta_std[sel] = eta.mean(axis=0), eta.std(axis=0)
+    print(f"eta: {int(exact_rv.sum())} exakt + {int(sampled_rv.sum())} gesampelt, "
+          f"Median {np.nanmedian(eta_mean):.2f}, Maximum {np.nanmax(eta_mean):.2f}")
+    return eta_mean, eta_std
+
+
+def _run_spread_for(origin, shape, distances, mask_bool):
+    """run_spread.npz → (Voxel-Spalten, meta) oder None, wenn die Datei fehlt oder
+    ihr Zielgitter nicht GENAU dieses Gitter ist. Pro Variante g (all/new/old)
+    die Spalten spread{sfx}_x/y/z + n_runs{sfx}, sfx = "" für all, sonst "_g"."""
+    if not RUN_SPREAD_FILE.exists():
+        return None
+    z = np.load(RUN_SPREAD_FILE)
+    same = (list(z["shape"]) == list(shape) and np.allclose(z["origin"], origin)
+            and np.allclose(z["distances"], distances))
+    if not same:
+        print(f"Run spread: Zielgitter {tuple(z['shape'].tolist())} @ {tuple(z['origin'].tolist())} "
+              f"≠ dieses Gitter — ohne Run spread.")
+        return None
+    if "groups" not in z.files:
+        print("Run spread: altes Dateiformat — run_spread.py neu laufen lassen. Ohne Run spread.")
+        return None
+    runs = [str(r) for r in z["runs"]]
+    cols, groups = {}, {}
+    for g in (str(x) for x in z["groups"]):
+        sfx = "" if g == "all" else f"_{g}"
+        sig, n = z[f"spread_{g}"].reshape(3, -1).astype(float), z[f"n_runs_{g}"].ravel().astype(float)
+        for c, k in enumerate("xyz"):
+            cols[f"spread{sfx}_{k}"] = sig[c]
+        cols[f"n_runs{sfx}"] = n
+        mag = np.sqrt((sig ** 2).sum(axis=0))
+        sel = mask_bool.ravel() & np.isfinite(mag)
+        lo, hi = (float(mag[sel].min()), float(mag[sel].max())) if sel.any() else (0.0, 1.0)
+        tags = {"all": ("C", "T"), "new": ("C",), "old": ("T",)}.get(g, ())
+        groups[g] = {"n": sum(r.split(":")[0] in tags for r in runs),
+                     "min": round(lo, 4), "max": round(hi, 4)}
+        print(f"Run spread [{g}]: {groups[g]['n']} Runs, |σ| in der Maske {lo:.3f} … {hi:.3f} km/s")
+    return cols, {"runs": runs, "target": str(z["target"]), "groups": groups}
+
+
+def _gaia_release(cfg, parameters, stars):
+    """'DR3'/'DR4' des Datensatzes: DATASETS-Eintrag, sonst Run-Config, sonst
+    Sternkatalog (DR4-Kopien tragen dr4_match). Widersprüche brechen ab."""
+    found = {}
+    if parameters is not None:
+        found["Run-Config"] = ("DR3" if REPO == "taurus"
+                               else str(parameters["data"].get("gaia_release", "dr3")).upper())
+    found["Sternkatalog"] = "DR4" if "dr4_match" in stars.columns else "DR3"
+    entry = cfg.get("gaia_release")
+    if entry is not None:
+        entry = str(entry).upper()
+        if entry not in ("DR3", "DR4"):
+            sys.exit(f"{cfg['name']}: gaia_release {cfg['gaia_release']!r} — 'DR3' oder 'DR4'.")
+        found = {"Eintrag": entry, **found}
+    if len(set(found.values())) > 1:
+        sys.exit(f"{cfg['name']}: Gaia-Release widersprüchlich: "
+                 + ", ".join(f"{k} {v}" for k, v in found.items()))
+    return next(iter(found.values()))
 
 
 def process_dataset(cfg):
@@ -721,12 +897,15 @@ def process_dataset(cfg):
     if star_csv is None:
         if parameters is None or REPO != "claude":
             sys.exit(f"{name}: 'stars' fehlt — Stern-CSV im DATASETS-Eintrag angeben.")
-        star_csv = str(Path("Data") / parameters["data"]["filename"])
+        # data.path des Runs ("./Data/" bzw. "./Data/DR4/")
+        star_csv = str(Path(parameters["data"]["path"]) / parameters["data"]["filename"])
     print(f"Sterne: {star_csv}")
 
     # ── Sternkatalog ─────────────────────────────────────────────────────────
     Taurus_core = pd.read_csv(star_csv, dtype={"source_id": str})
     n_st = len(Taurus_core)
+    gaia_release = _gaia_release(cfg, parameters, Taurus_core)
+    print(f"Gaia: {gaia_release}")
     for c in ("source_id", "X", "Y", "Z"):
         if c not in Taurus_core.columns:
             sys.exit(f"{name}: Pflichtspalte {c!r} fehlt in {star_csv}.")
@@ -764,11 +943,8 @@ def process_dataset(cfg):
     pmra_err, pmdec_err, rv_err = col("pmra_error"), col("pmdec_error"), col("radial_velocity_error")
     ruwe = col("ruwe")
     source_id = Taurus_core["source_id"].values
-    # Gruppennamen (kategorisch, '-' = keiner Gruppe zugeordnet): Luhman-Census und
-    # SigMA-Clustering. Optional — fehlt die Spalte, blendet der Viewer die
-    # jeweilige Farb-/Filteroption aus.
-    name_luhman = Taurus_core["name_luhman"].values if "name_luhman" in Taurus_core.columns else None
-    name_sigma  = Taurus_core["name_sigma"].values  if "name_sigma"  in Taurus_core.columns else None
+    star_cats = {k: Taurus_core[c].values for k, c in STAR_CAT_COLUMNS.items()
+                 if c in Taurus_core.columns}
 
     # Reine PM-Geschwindigkeit (rv=0) — für ALLE Sterne verfügbar, auch ohne
     # RV-Messung (anders als U/V/W). Viewer-Modus "PM only" der Sternvektoren,
@@ -786,13 +962,19 @@ def process_dataset(cfg):
         "mass_err": mass_hi - mass_lo,
         "BP-RP": bp_rp, "G-RP": g_rp, "abs_g_mag": abs_g_mag,
         "pmra error": pmra_err, "pmdec error": pmdec_err, "rv error": rv_err,
+        "parallax error": col("parallax_error"),
+        # Himmelskoordinaten [deg] (Farbe/Plotachse; x/y/z bleiben die Position)
+        "ra": col("ra"), "dec": col("dec"),
         "U": col("U"), "V": col("V"), "W": col("W"),
         "U_pm": U_pm, "V_pm": V_pm, "W_pm": W_pm,
+        # Perseus-Katalog: LSR-Tangentialgeschwindigkeiten
+        "v_a_lsr": col("v_a_lsr"), "v_d_lsr": col("v_d_lsr"),
     }
     extra = {}   # nicht-numerische Spalten
     meta = {
         "name": name, "label": name, "repo": REPO_TAG, "result_name": run,
         "source": Path(star_csv).name,
+        "gaia_release": gaia_release,   # "DR3" | "DR4", Anzeige in den Einstellungen
         "sun_motion_lsr": [round(float(c), 2) for c in SUN_MOTION_LSR],
     }
     voxels = None
@@ -854,18 +1036,18 @@ def process_dataset(cfg):
             if _dsk.get("filter_rv_error") is not None:
                 rv_good_mask &= rv_err < _dsk["filter_rv_error"]
         else:
-            # rv_used = die ECHTE Inferenz-Maske: derselbe Datenlader wie im Run
-            # (RUWE-Threshold, RV-Fenster/prob-mass, rv-error-Cut aus parameters_used) —
-            # eine Filter-Nachbildung könnte vom tatsächlich Verwendeten abweichen.
+            # fit_used/rv_used = die ECHTEN Inferenz-Mengen: derselbe Datenlader und
+            # derselbe Population-Code wie im Run (Filter + outside_sample_policy aus
+            # parameters_used) — eine Nachbildung könnte vom Verwendeten abweichen.
             _data_cfg = dict(parameters["data"])
             _data_cfg["path"] = str(REPO_ROOT / "Data") + "/"
             sd = load_stellar_data(_data_cfg, parameters["geometry"])
-            rv_good_mask = (
-                pd.Series(sd.rv_valid, index=sd.source_id)
-                .reindex(_star_ids)          # Sterne außerhalb der Auswahl → False
-                .fillna(False)
-                .to_numpy(dtype=bool)
-            )
+            _fit_used, _exact_rv, _sampled_rv = _fit_star_sets(parameters, sd)
+            _by_star = lambda a: pd.Series(a, index=sd.source_id).reindex(_star_ids)
+            # Sterne außerhalb der Auswahl → False
+            _as_mask = lambda a: _by_star(a).fillna(False).to_numpy(dtype=bool)
+            extra["fit_used"] = [bool(b) for b in _as_mask(_fit_used)]
+            rv_good_mask = _as_mask(_exact_rv | _sampled_rv)
 
         # ── Noise-Estimation eta ─────────────────────────────────────────────
         if REPO == "taurus":
@@ -890,12 +1072,11 @@ def process_dataset(cfg):
                       f"{_n_f} nur Filter / {_n_e} nur Inferenz — rv_used folgt den "
                       f"Filterkategorien, eta bleibt None außerhalb der Inferenz-Menge.")
         else:
-            # Neue Pipeline: andere Latent-Struktur (noise_estimate_exact/sampled) —
-            # Rekonstruktion hier (noch) nicht implementiert. Alle eta-Felder bleiben
-            # leer (die Spalten entfallen), der Viewer blendet sie aus.
-            print("eta: Rekonstruktion für die neue Pipeline nicht implementiert — Felder bleiben leer.")
-            eta_mean = np.full(n_st, np.nan)
-            eta_std  = np.full(n_st, np.nan)
+            # Neue Pipeline: Latents noise_estimate_exact/sampled. Ohne Noise Estimation
+            # bleiben die eta-Felder leer (die Spalten entfallen), der Viewer blendet
+            # sie aus.
+            eta_mean, eta_std = (_by_star(a).to_numpy(dtype=float) for a in
+                                 _eta_from_fit(parameters, samples, sd, _exact_rv, _sampled_rv))
         with np.errstate(invalid="ignore", divide="ignore"):
             log10_eta = np.log10(eta_mean)
 
@@ -1056,6 +1237,10 @@ def process_dataset(cfg):
         voxels = {k: _q16(a) for k, a in
                   (("vx", vx), ("vy", vy), ("vz", vz),
                    ("std_x", vx_std), ("std_y", vy_std), ("std_z", vz_std))}
+        _rs = _run_spread_for(BOX_ORIGIN, BOX_SHAPE, BOX_DISTANCES, mask_bool)
+        if _rs:
+            _rs_cols, meta["run_spread"] = _rs
+            voxels.update({k: _q16(a) for k, a in _rs_cols.items()})
 
     # ── Sterne als Spalten ───────────────────────────────────────────────────
     # Ein Array pro Größe statt eines Objekts pro Stern: die ~37 Schlüsselnamen
@@ -1066,15 +1251,16 @@ def process_dataset(cfg):
         vals = [_f(v) for v in a]
         if any(v is not None for v in vals):
             stars[k] = vals
-    for k, raw in (("name_luhman", name_luhman), ("name_sigma", name_sigma)):
-        if raw is not None:
-            vals = [_cat(v) for v in raw]
-            if any(v is not None for v in vals):
-                stars[k] = vals
+    for k, raw in star_cats.items():
+        vals = [_cat(v) for v in raw]
+        if any(v is not None for v in vals):
+            stars[k] = vals
     stars.update(extra)
     meta["star_color_fields"] = [f for f in STAR_COLOR_FIELDS if f in stars]
     n_used = sum(extra.get("rv_used", []))
-    print(f"Sterne: {n_st}" + (f",  Inference-verwendet: {n_used}" if run else "")
+    print(f"Sterne: {n_st}"
+          + (f",  im Fit: {sum(extra['fit_used'])}" if "fit_used" in extra else "")
+          + (f",  rv im Fit: {n_used}" if run else "")
           + ("" if has_masses else ",  ohne Massen"))
 
     out = {"name": name, "meta": meta, "stars": stars}
@@ -1265,27 +1451,26 @@ DATA_BLOCK  = f"const EMBEDDED_DATA = {json_str};"
 if PLACEHOLDER not in html:
     print(f"FEHLER: Platzhalter nicht in {HTML_TEMPLATE}!"); exit(1)
 html = html.replace(PLACEHOLDER, DATA_BLOCK)
-if HTML_OUTPUT is not None:   # Batch-Modus (--light-to-runs) schreibt nur die Light-Datei
-    with open(HTML_OUTPUT, "w", encoding="utf-8") as f: f.write(html)
-    print(f"Gespeichert: {HTML_OUTPUT}  ({os.path.getsize(HTML_OUTPUT)/1e6:.2f} MB)")
+if SAVE_HTML_DUST:   # volle Fassung: Dustmap + alle Local-Bubble-Stufen
+    with open(HTML_OUTPUT_DUST, "w", encoding="utf-8") as f: f.write(html)
+    print(f"Gespeichert: {HTML_OUTPUT_DUST}  ({os.path.getsize(HTML_OUTPUT_DUST)/1e6:.2f} MB)")
 
-if SAVE_HTML_LIGHT:
-    ro_nd = {k:v for k,v in reference_objects.items() if k!="dustmap"}
-    # Nach der Dustmap ist die Local Bubble der größte Brocken: die feinen
-    # NSIDE-Stufen machen den Löwenanteil ihrer Punkte aus. Die Light-Version
-    # behält nur die zwei GRÖBSTEN Stufen. Der Viewer leitet den Detail-Slider
-    # aus den vorhandenen Stufen ab (refreshLocalBubbleSlider → lbubbleNsides)
-    # und klemmt einen gespeicherten, jetzt zu großen Index fest — es braucht
-    # also keine Sonderbehandlung auf der Viewer-Seite.
-    _lb_nd = ro_nd.get("local_bubble")
-    if _lb_nd and _lb_nd.get("levels_q16"):
-        _keep = sorted(_lb_nd["levels_q16"], key=int)[:LIGHT_LB_LEVELS]
-        ro_nd["local_bubble"] = dict(
-            _lb_nd, levels_q16={k: _lb_nd["levels_q16"][k] for k in _keep})
-        print(f"Light: Local Bubble nur NSIDE {_keep} "
-              f"(von {sorted(_lb_nd['levels_q16'], key=int)})")
-    d_nd  = dict(data, reference_objects=ro_nd)
-    js_nd = json.dumps(d_nd, separators=(',',':'))
-    html_nd = html.replace(DATA_BLOCK, f"const EMBEDDED_DATA = {js_nd};")
-    with open(HTML_OUTPUT_LIGHT, "w", encoding="utf-8") as f: f.write(html_nd)
-    print(f"Gespeichert: {HTML_OUTPUT_LIGHT}  ({os.path.getsize(HTML_OUTPUT_LIGHT)/1e6:.2f} MB)")
+# Kompakte Fassung (immer): ohne Dustmap. Nach der Dustmap ist die Local Bubble
+# der größte Brocken: die feinen NSIDE-Stufen machen den Löwenanteil ihrer
+# Punkte aus, behalten werden nur die zwei GRÖBSTEN. Der Viewer leitet den
+# Detail-Slider aus den vorhandenen Stufen ab (refreshLocalBubbleSlider →
+# lbubbleNsides) und klemmt einen gespeicherten, jetzt zu großen Index fest —
+# es braucht also keine Sonderbehandlung auf der Viewer-Seite.
+ro_nd = {k:v for k,v in reference_objects.items() if k!="dustmap"}
+_lb_nd = ro_nd.get("local_bubble")
+if _lb_nd and _lb_nd.get("levels_q16"):
+    _keep = sorted(_lb_nd["levels_q16"], key=int)[:COMPACT_LB_LEVELS]
+    ro_nd["local_bubble"] = dict(
+        _lb_nd, levels_q16={k: _lb_nd["levels_q16"][k] for k in _keep})
+    print(f"Kompakt: Local Bubble nur NSIDE {_keep} "
+          f"(von {sorted(_lb_nd['levels_q16'], key=int)})")
+d_nd  = dict(data, reference_objects=ro_nd)
+js_nd = json.dumps(d_nd, separators=(',',':'))
+html_nd = html.replace(DATA_BLOCK, f"const EMBEDDED_DATA = {js_nd};")
+with open(HTML_OUTPUT, "w", encoding="utf-8") as f: f.write(html_nd)
+print(f"Gespeichert: {HTML_OUTPUT}  ({os.path.getsize(HTML_OUTPUT)/1e6:.2f} MB)")
